@@ -38,7 +38,7 @@ cd "mac app"
 
 ## Selling Pro
 
-mac3D Wallpaper Pro ($14.99 one-time) is sold through [Dodo Payments](https://dodopayments.com), the merchant of record: it takes the payment, handles sales tax and VAT, and emails the buyer a license key. The Mac app activates keys with Dodo's public license API (`mac app/Sources/License.swift`), and a small backend on Vercel adds the rest:
+mac3D Wallpaper Pro ($9.99 one-time) is sold through [Dodo Payments](https://dodopayments.com), the merchant of record: it takes the payment, handles sales tax and VAT, and emails the buyer a license key. The Mac app activates keys with Dodo's public license API (`mac app/Sources/License.swift`), and a small backend on Vercel adds the rest:
 
 | Route (`landing-page/api/`) | What it does |
 | --- | --- |

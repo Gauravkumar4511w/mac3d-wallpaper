@@ -87,7 +87,7 @@ async function call(handler, method, { token, body, url = 'https://mac3dwallpape
 const paid = (id, extra = {}) =>
   webhook('payment.succeeded', {
     payment_id: id,
-    total_amount: 1499,
+    total_amount: 999,
     currency: 'USD',
     product_cart: [{ product_id: PRODUCT, quantity: 1 }],
     customer: { customer_id: 'cus_1', email: 'ana@example.com', name: 'Ana' },
@@ -147,7 +147,7 @@ describe('webhooks record orders', () => {
       const o = deps.store.orders.get(id)
       assert.equal(o.status, 'paid')
       assert.equal(o.licenseKey, key)
-      assert.equal(o.amount, 1499)
+      assert.equal(o.amount, 999)
       assert.equal(o.emailLower, 'ana@example.com')
       assert.equal(o.mode, 'test')
       assert.deepEqual(deps.store.licenses.get(hashKey(key)), { paymentId: id, licenseKeyId: `lic_${id}` })
@@ -177,7 +177,7 @@ describe('webhooks record orders', () => {
     await paid('pay_5')
     await webhook('payment.failed', { payment_id: 'pay_5', product_cart: [{ product_id: PRODUCT }] })
     assert.equal(deps.store.orders.get('pay_5').status, 'paid')
-    await webhook('refund.succeeded', { payment_id: 'pay_5', refund_id: 'ref_1', is_partial: false, amount: 1499 })
+    await webhook('refund.succeeded', { payment_id: 'pay_5', refund_id: 'ref_1', is_partial: false, amount: 999 })
     await paid('pay_5')
     assert.equal(deps.store.orders.get('pay_5').status, 'refunded')
   })
