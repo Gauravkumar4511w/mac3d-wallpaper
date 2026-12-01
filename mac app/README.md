@@ -108,6 +108,16 @@ checks the key about once a day; only a clear "not valid" from Dodo turns Pro
 off, so it keeps working offline. **Deactivate on this Mac** frees the
 activation for another Mac.
 
+**With your Google account** (Account & Sync): Buy asks the site's backend
+for a checkout with your email filled in and the purchase tied to the account
+(`POST /api/checkout`); after signing in, and when you come back from the
+browser after buying, the app asks `GET /api/pro` for Pro bought with the
+account or its email and activates that key by itself (**Restore purchase**
+does it on demand); a key activated while signed in is linked to the account
+(`POST /api/pro`), so your other Macs pick it up. Without the backend, buying
+falls back to Dodo's plain payment link and keys still activate.
+`MAC3D_SITE` points the app at another site (e.g. `http://localhost:5173`).
+
 `build.sh` bundles the landing page's `src/pro.json` (the Dodo product id, test
 or live mode, price, Macs per license); with no product id the page says Pro is
 coming. To try another config without rebuilding, set `MAC3D_PRO_CONFIG` to a

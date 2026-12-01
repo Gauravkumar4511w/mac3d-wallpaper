@@ -4,8 +4,8 @@ import { SCENES, loadWorld } from './scenes.jsx'
 import { LockClock } from './SceneView.jsx'
 import { WorldVideo, MacScreen, layerImage } from './WorldVideo.jsx'
 import { renderStillBlob } from './gl/runtime.js'
-import { PRO, PRO_ON_SALE, checkoutUrl } from './pro.js'
-import { ProThanks } from './Pro.jsx'
+import { PRO, PRO_ON_SALE } from './pro.js'
+import { BuyProButton, ProThanks } from './Pro.jsx'
 import './App.css'
 
 const GPU_COUNT = SCENES.filter((s) => s.shader).length
@@ -816,9 +816,7 @@ function Pricing() {
                 Buy once at the launch price. Pro features arrive in app updates, and your license unlocks each one as
                 it ships — on up to {PRO.macs} of your Macs.
               </p>
-              <a className="btn primary wide" href={checkoutUrl()}>
-                Buy Pro — {PRO.price}
-              </a>
+              <BuyProButton className="btn primary wide">Buy Pro — {PRO.price}</BuyProButton>
               <p className="req install-note">Secure checkout by Dodo Payments · license key by email</p>
             </>
           ) : (
@@ -842,7 +840,7 @@ function Faq() {
       'Does it need the internet? What about privacy?',
       `No internet needed — every world is built into the app, with no tracking, no analytics and nothing downloaded after install. An account is optional: sign in with Google only if you want your settings (world, favourites, clock, parallax) synced between your Macs. Nothing else is stored, and you can sign out any time.${
         PRO_ON_SALE
-          ? ' If you buy Pro, the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it, and checks the key with them about once a day.'
+          ? ' If you buy Pro, we keep a record of the purchase (your email, license key and, if you were signed in, which Google account it belongs to) so it can be restored on your other Macs, and the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it and about once a day to check it.'
           : ''
       }`,
       PRIVACY_ID,

@@ -55,7 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         account.onRemoteSettings = { [weak self] remote in self?.applySynced(remote) }
         account.start()
+        license.account = account
+        account.onSignedIn = { [weak self] in self?.license.syncWithAccount() }
         license.start()
+        license.syncWithAccount()
 
         SelfTest.runIfRequested(app: self)
         // Opened by hand (or for the first time): show the window, so the app

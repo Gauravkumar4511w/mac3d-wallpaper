@@ -38,13 +38,28 @@ cd "mac app"
 
 ## Selling Pro
 
-mac3D Wallpaper Pro ($14.99 one-time) is sold through [Dodo Payments](https://dodopayments.com), the merchant of record: it takes the payment, handles sales tax and VAT, and emails the buyer a license key. No server of our own is involved — the site's **Buy Pro** button opens Dodo's hosted checkout, Dodo sends the buyer back to the site with their key, and the Mac app activates the key with Dodo's public license API (`mac app/Sources/License.swift`).
+mac3D Wallpaper Pro ($14.99 one-time) is sold through [Dodo Payments](https://dodopayments.com), the merchant of record: it takes the payment, handles sales tax and VAT, and emails the buyer a license key. The Mac app activates keys with Dodo's public license API (`mac app/Sources/License.swift`), and a small backend on Vercel adds the rest:
 
-Both read [`landing page/src/pro.json`](landing%20page/src/pro.json). While its `productId` is empty, Pro shows as "Coming soon" on the site and in the app. To put it on sale:
+| Route (`landing page/api/`) | What it does |
+| --- | --- |
+| `POST /api/checkout` | Makes a Dodo checkout session. The site opens it over the page (Dodo's overlay); the app opens it in the browser with your Google email filled in and the purchase tied to your account. Someone who already owns Pro gets their key back instead of paying twice. |
+| `POST /api/webhooks/dodo` | Dodo's webhook: records every order, its license key, refunds and disputes in Firestore (`orders/{payment_id}`). Dodo turns keys off after a refund; a lost dispute turns the key off through Dodo's API. |
+| `GET /api/pro` | Signed in with Google: the account's Pro purchase and key (bought while signed in, or with the account's email). The app activates it, so Pro follows the account to every Mac. |
+| `POST /api/pro` | Links a key activated while signed in to the account. |
 
-1. In the Dodo dashboard, create a **one-time** product at the price in `pro.json`, with a **license key**: Activations Limit `3` (the `macs` value in `pro.json`), no expiration.
-2. Try it in **test mode** first: make the product in test mode, set `productId` to its `pdt_…` id and `testMode` to `true`, run the site (`npm run dev`), buy with Dodo's test card, then activate the key in an app built with that `pro.json` (`./build.sh`).
-3. To go live, use the live product's id with `testMode: false`, run `./build.sh --dmg` so the downloadable app can activate keys, and push to `main`.
+The code is in `landing page/server/` (`npm run test:api` runs it against fakes). If the backend is down or not set up, the site and app fall back to Dodo's plain payment link and keys still activate, so a sale never depends on it.
+
+Both the site and the app read [`landing page/src/pro.json`](landing%20page/src/pro.json). While its `productId` is empty, Pro shows as "Coming soon" everywhere. To put it on sale:
+
+1. **Dodo product.** In the Dodo dashboard, create a **one-time** product at the price in `pro.json`, with a **license key**: Activations Limit `3` (the `macs` value in `pro.json`), no expiration. Start in **test mode**.
+2. **Server settings.** In Vercel → the `mac3d-wallpaper` project → Settings → Environment Variables, add:
+   - `DODO_API_KEY`: Dodo → Developer → API Keys (a test key for a test product).
+   - `DODO_WEBHOOK_SECRET`: Dodo → Developer → Webhooks → add the endpoint `https://mac3dwallpaper.com/api/webhooks/dodo` (all payment, refund, dispute, license key and entitlement grant events) → its signing secret.
+   - `FIREBASE_SERVICE_ACCOUNT`: Firebase console → `mac3d-wallpaper` → Project settings → Service accounts → Generate new private key; paste the whole JSON.
+
+   For local runs, put the same three in `landing page/.env.local` (git-ignored); `npm run dev` serves the API too.
+3. **Try it in test mode.** Set `productId` to the test product's `pdt_…` id and `testMode` to `true`, deploy, buy with Dodo's test card, and check the order appears in Firestore and the key activates in an app built with that `pro.json` (`./build.sh`).
+4. **Go live.** Switch to the live product's id, `testMode: false` and live Dodo keys (a live webhook endpoint has its own secret), run `./build.sh --dmg` so the downloadable app has the Pro page, and push to `main`.
 
 ## License
 

@@ -1,6 +1,64 @@
 import { useEffect, useRef, useState } from 'react'
 import { PRO, PRO_ON_SALE, checkoutUrl } from './pro.js'
 
+/* The Buy button. It asks our server for a checkout session (server/checkout.js)
+   and opens Dodo's checkout over the page; when the payment goes through, Dodo
+   sends the page to its return URL and ProThanks takes over. If the server or
+   the overlay fails, it falls back to the plain payment link, so a sale never
+   depends on the backend. Cmd/Ctrl-click still opens the plain link in a new tab. */
+let overlayReady = false
+let onOverlayEvent = () => {}
+
+export function BuyProButton({ className, children }) {
+  const [busy, setBusy] = useState(false)
+  const fallback = checkoutUrl()
+
+  const buy = async (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ source: 'site' }),
+      })
+      if (!res.ok) throw new Error(`checkout ${res.status}`)
+      const { url } = await res.json()
+      const { DodoPayments } = await import('dodopayments-checkout')
+      let opened = false
+      onOverlayEvent = (event) => {
+        if (event.event_type === 'checkout.opened') {
+          opened = true
+          setBusy(false)
+        } else if (event.event_type === 'checkout.closed') {
+          setBusy(false)
+        } else if ((event.event_type === 'checkout.error' && !opened) || event.event_type === 'checkout.link_expired') {
+          location.href = fallback
+        }
+      }
+      if (!overlayReady) {
+        DodoPayments.Initialize({
+          mode: PRO.testMode ? 'test' : 'live',
+          displayType: 'overlay',
+          onEvent: (event) => onOverlayEvent(event),
+        })
+        overlayReady = true
+      }
+      DodoPayments.Checkout.open({ checkoutUrl: url })
+    } catch {
+      location.href = fallback
+    }
+  }
+
+  return (
+    <a className={className} href={fallback} onClick={buy} aria-busy={busy}>
+      {busy ? 'Opening checkout…' : children}
+    </a>
+  )
+}
+
 // Opens the Mac app on its Pro page with the key filled in (Info.plist
 // registers the scheme).
 const appLink = (key) => `mac3dwallpaper://activate?key=${encodeURIComponent(key)}`
@@ -123,11 +181,7 @@ export function ProThanks({ onPhone, download }) {
             <h2>The payment didn’t go through.</h2>
             <p>You haven’t been charged. You can try again, with the same or another payment method.</p>
             <div className="store-row">
-              {PRO_ON_SALE && (
-                <a className="btn primary" href={checkoutUrl()}>
-                  Try again
-                </a>
-              )}
+              {PRO_ON_SALE && <BuyProButton className="btn primary">Try again</BuyProButton>}
               <button type="button" className="btn ghost" onClick={close}>
                 Close
               </button>

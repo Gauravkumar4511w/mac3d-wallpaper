@@ -13,6 +13,7 @@ enum UITest {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
 
+        model.license.account = model.account
         var shots: [(String, AnyView)] = []
         for page in AppModel.Page.allCases {
             shots.append(("settings-\(page.rawValue)", AnyView(SettingsView(model: model).onAppear { model.page = page })))

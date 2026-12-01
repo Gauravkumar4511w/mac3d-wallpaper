@@ -1,3 +1,15 @@
+# mac3D Wallpaper — website and Pro backend
+
+```bash
+npm run dev        # the site and the API routes (api/) on http://localhost:5173
+npm run build      # the site → dist/ (Vercel builds api/ as Vercel Functions)
+npm run test:api   # the Pro backend (server/) against fakes
+```
+
+The Pro backend (checkout sessions, the Dodo webhook, Pro on a Google account) is described in the main README, "Selling Pro". Its server settings go in Vercel's environment variables, or `.env.local` for `npm run dev`.
+
+---
+
 # React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

@@ -34,7 +34,7 @@ struct SettingsView: View {
                 case .motion: MotionPage(model: model)
                 case .general: GeneralPage(model: model)
                 case .account: AccountPage(account: model.account, compact: false)
-                case .pro: ProPage(license: model.license)
+                case .pro: ProPage(license: model.license, account: model.account)
                 case .about: AboutPage(model: model)
                 }
             }
@@ -328,7 +328,7 @@ struct AccountPage: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(account.state == .signingIn)
-                Text("Only your mac3D settings are stored — nothing from your files, browser or Google account besides your name and email.")
+                Text("Only your mac3D settings (and your Pro purchase, if you buy it) are stored — nothing from your files, browser or Google account besides your name and email.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             case let .signedIn(profile):
                 Avatar(profile: profile).frame(width: compact ? 52 : 72, height: compact ? 52 : 72)
@@ -371,6 +371,7 @@ struct AccountPage: View {
 /// mac3D Wallpaper Pro: buy it, enter the license key, or see that it's active.
 struct ProPage: View {
     @ObservedObject var license: License
+    @ObservedObject var account: Account
 
     private let features: [(symbol: String, text: String)] = [
         ("sparkles", "New worlds as they’re made"),
@@ -393,6 +394,10 @@ struct ProPage: View {
             if let error = license.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440)
+            } else if let notice = license.notice {
+                Label(notice, systemImage: "checkmark.circle.fill")
+                    .font(.callout).foregroundStyle(.green).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440)
             }
         }
@@ -417,10 +422,15 @@ struct ProPage: View {
             .frame(width: 400, alignment: .leading)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Button { license.openCheckout() } label: {
-                Text("Buy Pro — \(license.price)").frame(minWidth: 220)
+                HStack(spacing: 6) {
+                    if license.openingCheckout { ProgressView().controlSize(.small) }
+                    Text(license.openingCheckout ? "Opening checkout…" : "Buy Pro — \(license.price)")
+                }
+                .frame(minWidth: 220)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .disabled(license.openingCheckout)
 
             Divider().frame(width: 400).padding(.vertical, 4)
 
@@ -442,6 +452,27 @@ struct ProPage: View {
             .frame(width: 400)
             Text("Your key is in the email from Dodo Payments. One license works on up to \(license.macs) of your Macs.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
+            restoreHint
+        }
+    }
+
+    /// Pro bought with the Google account comes back by itself; this says so, or offers to look now.
+    @ViewBuilder private var restoreHint: some View {
+        switch account.state {
+        case .signedIn:
+            HStack(spacing: 6) {
+                if license.restoring { ProgressView().controlSize(.mini) }
+                Text("Bought it with \(account.email)?").foregroundStyle(.secondary)
+                Button("Restore purchase") { license.syncWithAccount(manual: true) }
+                    .buttonStyle(.link)
+                    .disabled(license.restoring || license.state == .activating)
+            }
+            .font(.caption)
+        case .signedOut, .signingIn:
+            Text("Bought it while signed in to Google? Sign in under Account & Sync and Pro comes back by itself.")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
+        case .unavailable:
+            EmptyView()
         }
     }
 
@@ -463,6 +494,13 @@ struct ProPage: View {
                 GridRow {
                     Text("Activated").foregroundStyle(.secondary)
                     Text(activation.activatedAt.formatted(date: .long, time: .omitted))
+                }
+                if let uid = account.uid, activation.linkedUID == uid {
+                    GridRow {
+                        Text("Account").foregroundStyle(.secondary)
+                        Label(account.email, systemImage: "person.crop.circle.badge.checkmark")
+                            .help("Linked: sign in with this Google account on another Mac and Pro turns on there too.")
+                    }
                 }
             }
             .padding(16)
