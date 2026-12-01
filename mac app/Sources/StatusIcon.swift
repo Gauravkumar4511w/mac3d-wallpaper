@@ -1,6 +1,6 @@
 import AppKit
 
-/// The brand mark (landing page/public/icon.svg) as a menu bar template image,
+/// The brand mark (landing-page/public/icon.svg) as a menu bar template image,
 /// so the menu bar tints it for light and dark mode: the snow-capped peak with
 /// the low sun behind its right shoulder and a ridge in front. A thin gap is cut
 /// around each shape so they read apart, and a zigzag gap marks the snow line.

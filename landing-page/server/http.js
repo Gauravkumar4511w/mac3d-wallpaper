@@ -1,4 +1,4 @@
-// Small helpers shared by the API routes (landing page/api/*). Each route is a
+// Small helpers shared by the API routes (landing-page/api/*). Each route is a
 // Vercel Function with a Web-standard handler: `export default { fetch }`.
 
 export class HttpError extends Error {

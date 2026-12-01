@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module'
+import pro from '../src/pro.json' with { type: 'json' }
 import { dodoClient } from './dodo.js'
 import { firestoreStore, verifyFirebaseToken } from './firebase.js'
 
@@ -12,9 +12,8 @@ import { firestoreStore, verifyFirebaseToken } from './firebase.js'
                                https://mac3dwallpaper.com/api/webhooks/dodo → signing secret
      FIREBASE_SERVICE_ACCOUNT  Firebase service account key (JSON), see firebase.js */
 
-// require() rather than a JSON import attribute: every Node version and Vercel's
-// file tracing handle it.
-const pro = createRequire(import.meta.url)('../src/pro.json')
+// A static import, so Vercel's file tracing bundles pro.json with each function
+// (a createRequire() call isn't followed, and the routes crashed without it).
 
 let deps
 export function productionDeps() {

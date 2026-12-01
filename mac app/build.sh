@@ -14,7 +14,7 @@ cd "$(dirname "$0")"
 NAME="mac3D Wallpaper"
 EXE="mac3DWallpaper"
 APP="build/$NAME.app"
-SITE="../landing page"
+SITE="../landing-page"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 
 echo "› web: building the wallpaper page from the landing page's worlds"
@@ -66,7 +66,7 @@ if [ -n "$PRO_ID" ]; then
   [ "$(plutil -extract testMode raw "$SITE/src/pro.json")" = "true" ] && PRO_MODE="TEST mode" || PRO_MODE="live"
   echo "› pro: on sale — Dodo product $PRO_ID ($PRO_MODE)"
 else
-  echo "› pro: not on sale (no productId in landing page/src/pro.json)"
+  echo "› pro: not on sale (no productId in landing-page/src/pro.json)"
 fi
 
 # Ad-hoc signature: fine on this Mac. To share it, sign with a Developer ID
@@ -84,7 +84,7 @@ if [[ " $* " == *" --dmg "* ]]; then
   rm -rf "$STAGE"
   mkdir -p "$SITE/public/downloads"
   cp "$DMG" "$SITE/public/downloads/mac3D-Wallpaper.dmg"
-  echo "✓ $DMG → landing page/public/downloads/"
+  echo "✓ $DMG → landing-page/public/downloads/"
 fi
 
 if [[ " $* " == *" --install "* ]]; then
