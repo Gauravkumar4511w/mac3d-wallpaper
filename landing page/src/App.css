@@ -1430,6 +1430,8 @@ h2 .dim {
   letter-spacing: -0.05em;
 }
 .price span {
+  display: inline-block;
+  white-space: nowrap;
   margin-left: 10px;
   font: 400 15px var(--sans);
   letter-spacing: 0;
@@ -1479,6 +1481,109 @@ h2 .dim {
   font: 500 11px var(--mono);
   color: var(--on-ink);
   background: var(--ink);
+}
+.plan-note {
+  margin-top: -4px;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+/* ---------- Pro: back from checkout (Pro.jsx) ---------- */
+.pro-thanks {
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+.pro-thanks::backdrop {
+  background: rgba(12, 10, 18, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.pro-thanks[open] {
+  animation: pro-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes pro-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+.pro-thanks-card {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: clamp(26px, 5vw, 40px);
+  border-radius: var(--radius);
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(140deg, var(--ink), var(--accent), var(--accent-2)) border-box;
+  box-shadow: 0 40px 90px -40px var(--ink);
+}
+.pro-thanks-card:focus {
+  outline: none;
+}
+.pro-thanks .kicker {
+  margin-bottom: -8px;
+}
+.pro-thanks h2 {
+  padding-right: 32px;
+  font-size: clamp(28px, 5vw, 38px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.pro-thanks p,
+.pro-steps {
+  color: var(--muted);
+}
+.pro-thanks b {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pro-thanks-x {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--muted);
+  transition: background 0.2s, color 0.2s;
+}
+.pro-thanks-x:hover {
+  color: var(--text);
+  background: var(--line);
+}
+.license {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line-2);
+  background: var(--card-2);
+}
+.license code {
+  flex: 1;
+  min-width: 0;
+  font: 500 15px/1.4 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.license .btn {
+  flex: none;
+}
+.pro-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
 }
 
 /* ---------- FAQ ---------- */

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The app's window: the first-launch setup, then Settings (wallpaper gallery,
-/// motion, general, account). While it's open the app shows in the Dock and
+/// motion, general, account, Pro). While it's open the app shows in the Dock and
 /// ⌘-Tab like any other app; closed, it goes back to living in the menu bar.
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate {
@@ -17,7 +17,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
     var nsWindow: NSWindow? { window }
 
     func show(page: AppModel.Page? = nil) {
-        if let page, !model.onboarding { model.page = page }
+        if let page {
+            if model.onboarding { model.pageAfterSetup = page } else { model.page = page }
+        }
         let window = window ?? makeWindow()
         self.window = window
         NSApp.setActivationPolicy(.regular)

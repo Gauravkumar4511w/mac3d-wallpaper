@@ -56,6 +56,8 @@ final class Account: NSObject, ObservableObject {
 
     /// Called with settings that came from the cloud, to apply them to the app.
     var onRemoteSettings: ((SyncedSettings) -> Void)?
+    /// Called after signing in (Pro uses it to restore a purchase).
+    var onSignedIn: (() -> Void)?
 
     private let config = SyncConfig.current
     private let settings = Settings.shared
@@ -85,6 +87,11 @@ final class Account: NSObject, ObservableObject {
     }
 
     var isSignedIn: Bool { if case .signedIn = state { true } else { false } }
+    var uid: String? { if case let .signedIn(profile) = state { profile.uid } else { nil } }
+    var email: String { if case let .signedIn(profile) = state { profile.email } else { "" } }
+
+    /// A fresh Firebase ID token, for the site's API (it checks who you are with it).
+    func idToken() async throws -> String { try await bearer() }
 
     /// At launch: fetch what changed on other Macs, then keep checking.
     func start() {
@@ -113,6 +120,7 @@ final class Account: NSObject, ObservableObject {
                 state = .signedIn(signed.profile)
                 await pull(firstTime: true)
                 start()
+                onSignedIn?()
             } catch {
                 state = .signedOut
                 if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
