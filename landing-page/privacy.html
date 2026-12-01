@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f3ee" />
+    <meta name="description" content="What mac3D Wallpaper collects (very little), why, and your choices." />
+    <link rel="canonical" href="https://mac3dwallpaper.com/privacy" />
+    <script>
+      // apply a saved dark-mode choice before first paint (light is the default)
+      try {
+        if (localStorage.getItem('theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+          document.querySelector('meta[name="theme-color"]').content = '#0c0b10'
+        }
+      } catch (e) {}
+    </script>
+    <title>Privacy Policy — mac3D Wallpaper</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/legal.css" />
+  </head>
+  <body>
+    <header class="legal-top">
+      <div class="legal-top-inner">
+        <a class="legal-brand" href="/">
+          <img src="/icon.svg" width="26" height="26" alt="" />
+          <span>mac3D Wallpaper</span>
+        </a>
+        <nav aria-label="Policies">
+          <a href="/terms">Terms</a>
+          <a href="/refunds">Refunds</a>
+          <a href="/privacy" aria-current="page">Privacy</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="legal-main">
+      <span class="kicker">mac3D Wallpaper</span>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated 1 December 2026</p>
+
+      <div class="summary">
+        <p>
+          <strong>In short:</strong> no ads, no analytics, no tracking. The app works offline. We only handle personal
+          data for the two things you choose to use: syncing your settings with Google sign-in, and buying Pro. We
+          never sell it.
+        </p>
+      </div>
+
+      <h2>Who is responsible</h2>
+      <p>
+        mac3D Wallpaper is made by Gaurav Kumar, an individual based in India (“we”, “us”), who is responsible for the
+        personal data described here. Contact: <a href="mailto:support@mac3dwallpaper.com">support@mac3dwallpaper.com</a>.
+      </p>
+
+      <h2>The website</h2>
+      <ul>
+        <li>No analytics, advertising or tracking cookies.</li>
+        <li>
+          If you switch between light and dark mode, that choice is saved in your browser’s local storage. It never
+          leaves your browser.
+        </li>
+        <li>
+          The site’s fonts come from Google Fonts, so your browser contacts Google, which receives your IP address and
+          browser details.
+        </li>
+        <li>
+          The site is hosted by Vercel, which keeps standard server logs (such as IP address, browser and the pages
+          requested) to run and protect the service.
+        </li>
+        <li>
+          When you buy Pro, the checkout is run by Dodo Payments, and its privacy policy covers what you enter there.
+          After paying, Dodo sends you back to our site with your order number, payment status, email address and
+          license key in the page address so the page can show them; the page then removes them from the address bar.
+        </li>
+      </ul>
+
+      <h2>The Mac app</h2>
+      <p>
+        The app has no analytics or tracking, and every world is built in. It only connects to the internet for the
+        optional features below, and when you open a link.
+      </p>
+
+      <h3>Google sign-in and settings sync (optional)</h3>
+      <ul>
+        <li>
+          When you sign in, we receive your name, email address, profile photo link and a user ID from Google, through
+          Google Firebase Authentication.
+        </li>
+        <li>
+          We store your mac3D settings: the world on your desktop, how it changes automatically, your favourite worlds,
+          the Depth Clock and parallax settings, and when they last changed. They’re kept in Google Firebase (Cloud
+          Firestore, in Google’s Mumbai region), and only your signed-in account can read or change them.
+        </li>
+        <li>
+          A sign-in token is saved on your Mac, in your user folder, readable only by your user account.
+        </li>
+        <li>
+          You can sign out at any time. To delete your synced settings and your sign-in account, email us.
+        </li>
+      </ul>
+
+      <h3>mac3D Wallpaper Pro</h3>
+      <ul>
+        <li>
+          Payments are handled by <strong>Dodo Payments</strong>, our Merchant of Record. We never see or store your
+          card or bank details.
+        </li>
+        <li>
+          From Dodo Payments we receive and keep a record of your purchase: your email address and name, Dodo
+          customer and order numbers, the amount and currency, the payment status, any refund or dispute, and your
+          license key.
+        </li>
+        <li>
+          If you buy Pro while signed in with Google, if your purchase email is your Google account’s email, or if you
+          activate your key while signed in, we also note which Google account the purchase belongs to, so Pro can be
+          turned back on for you on your other Macs.
+        </li>
+        <li>
+          These records are stored in Google Firebase (Cloud Firestore) and used only by our server, which runs on
+          Vercel.
+        </li>
+        <li>
+          When you activate Pro, the app sends your license key and your Mac’s name (as set in System Settings) to
+          Dodo Payments. Your Mac’s name helps you tell your Macs apart in your Dodo account. After that, the app sends
+          the license key to Dodo about once a day to check it’s still valid.
+        </li>
+      </ul>
+
+      <h2>Why we use this data</h2>
+      <p>
+        Only to provide what you ask for (syncing your settings, selling and restoring Pro, refunds and support), to
+        keep the services secure, and to meet legal and tax obligations.
+      </p>
+
+      <h2>Who processes it</h2>
+      <ul>
+        <li><strong>Google</strong>: Firebase Authentication, Cloud Firestore, Google Fonts.</li>
+        <li><strong>Vercel</strong>: hosting for the site and its API.</li>
+        <li><strong>Dodo Payments</strong>: payments, tax, receipts and license keys.</li>
+      </ul>
+      <p>
+        These providers may process data in other countries, such as the United States and India. We don’t sell
+        personal data or share it for advertising.
+      </p>
+
+      <h2>How long we keep it</h2>
+      <ul>
+        <li>Synced settings: until you ask us to delete them.</li>
+        <li>
+          Purchase records: as long as needed to provide Pro and meet legal and tax obligations. Dodo Payments keeps its
+          own records as the seller.
+        </li>
+        <li>Server logs: for the periods Vercel and Google keep them.</li>
+      </ul>
+
+      <h2>Your rights</h2>
+      <p>
+        You can ask us for a copy of your personal data, or to correct or delete it, by emailing <a href="mailto:support@mac3dwallpaper.com">support@mac3dwallpaper.com</a>. We’ll reply
+        within 30 days. Depending on where you live, you may also have the right to complain to your data protection
+        authority.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        mac3D Wallpaper isn’t directed at children under 13, and we don’t knowingly collect their personal data.
+      </p>
+
+      <h2>Changes to this policy</h2>
+      <p>
+        If we change this policy, we’ll post the new version here with a new date, and say so on the site for
+        important changes.
+      </p>
+
+      <h2>Contact</h2>
+      <p>Email <a href="mailto:support@mac3dwallpaper.com">support@mac3dwallpaper.com</a>. See also the <a href="/terms">Terms of Service</a>.</p>
+    </main>
+
+    <footer class="legal-footer">
+      <nav aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/#pricing">Pricing</a>
+        <a href="/terms">Terms</a>
+        <a href="/refunds">Refunds</a>
+        <a href="/privacy">Privacy</a>
+        <a href="mailto:support@mac3dwallpaper.com">Contact</a>
+      </nav>
+      <small>© 2026 mac3D Wallpaper. Made with a lot of layers.</small>
+    </footer>
+  </body>
+</html>

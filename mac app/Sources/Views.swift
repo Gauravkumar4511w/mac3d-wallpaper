@@ -431,6 +431,8 @@ struct ProPage: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(license.openingCheckout)
+            Text("One-time purchase · [14-day refunds](https://mac3dwallpaper.com/refunds) · [Terms](https://mac3dwallpaper.com/terms)")
+                .font(.caption).foregroundStyle(.secondary)
 
             Divider().frame(width: 400).padding(.vertical, 4)
 
@@ -559,7 +561,9 @@ struct AboutPage: View {
             HStack {
                 Link("mac3dwallpaper.com", destination: URL(string: "https://mac3dwallpaper.com")!)
                 Text("·").foregroundStyle(.secondary)
-                Link("Privacy", destination: URL(string: "https://mac3dwallpaper.com/#privacy")!)
+                Link("Privacy", destination: URL(string: "https://mac3dwallpaper.com/privacy")!)
+                Text("·").foregroundStyle(.secondary)
+                Link("Terms", destination: URL(string: "https://mac3dwallpaper.com/terms")!)
             }
             .padding(.top, 4)
         }
