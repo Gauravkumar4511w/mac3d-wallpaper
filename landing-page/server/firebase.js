@@ -1,6 +1,6 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
-import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { HttpError } from './http.js'
 
 /* The Firebase project the Mac app signs in to (mac3d-wallpaper), used with a
@@ -13,12 +13,15 @@ import { HttpError } from './http.js'
      licenses/{sha256(key)}   license key → payment_id
      webhookEvents/{id}       Dodo webhooks already applied */
 
-function app() {
-  const existing = getApps()[0]
-  if (existing) return existing
+let account
+function serviceAccount() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT
   if (!raw) throw new HttpError(503, 'not_configured', 'FIREBASE_SERVICE_ACCOUNT isn’t set on the server.')
-  return initializeApp({ credential: cert(JSON.parse(raw)) })
+  return (account ??= JSON.parse(raw))
+}
+
+function app() {
+  return getApps()[0] ?? initializeApp({ credential: cert(serviceAccount()) })
 }
 
 /** Firestore paths can't contain "/"; Dodo ids never do, but don't trust input. */
@@ -46,8 +49,29 @@ export function firestoreStore() {
   }
 }
 
-/** A Firebase ID token from the Mac app → who it is. */
-export async function verifyFirebaseToken(token) {
-  const t = await getAuth(app()).verifyIdToken(token)
-  return { uid: t.uid, email: t.email ?? null, emailVerified: t.email_verified === true, name: t.name ?? null }
+/* A Firebase ID token from the Mac app → who it is. Checked the way Firebase
+   documents for third-party JWT libraries (firebase.google.com/docs/auth/admin/verify-id-tokens):
+   RS256, signed by one of Google's securetoken keys, issuer and audience the
+   project, not expired, issued in the past, a non-empty subject (the uid).
+   (Not firebase-admin/auth: its jwks-rsa require()s the ES-module-only jose,
+   which Vercel's Node runtime refuses — every route crashed on load.) */
+const GOOGLE_KEYS = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
+)
+
+export async function verifyFirebaseToken(token, projectId = serviceAccount().project_id, keys = GOOGLE_KEYS) {
+  const { payload } = await jwtVerify(token, keys, {
+    algorithms: ['RS256'],
+    issuer: `https://securetoken.google.com/${projectId}`,
+    audience: projectId,
+    clockTolerance: 30,
+  })
+  if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 128) throw new Error('bad subject')
+  if (typeof payload.auth_time !== 'number' || payload.auth_time > Date.now() / 1000 + 30) throw new Error('bad auth_time')
+  return {
+    uid: payload.sub,
+    email: typeof payload.email === 'string' ? payload.email : null,
+    emailVerified: payload.email_verified === true,
+    name: typeof payload.name === 'string' ? payload.name : null,
+  }
 }

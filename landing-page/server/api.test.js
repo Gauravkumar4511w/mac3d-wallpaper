@@ -308,3 +308,71 @@ describe('/api/checkout', () => {
     }
   })
 })
+
+// ---- Firebase sign-in tokens (server/firebase.js) ----
+
+describe('Firebase ID tokens', () => {
+  const PROJECT = 'mac3d-wallpaper'
+  let keys
+  let sign
+  beforeEach(async () => {
+    const { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } = await import('jose')
+    const { privateKey, publicKey } = await generateKeyPair('RS256')
+    keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' }] })
+    sign = (claims = {}, { iss = `https://securetoken.google.com/${PROJECT}`, aud = PROJECT, exp = '1h', sub = 'uid-1' } = {}) =>
+      new SignJWT({ email: 'a@example.com', email_verified: true, name: 'A', auth_time: Math.floor(Date.now() / 1000) - 60, ...claims })
+        .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+        .setIssuer(iss)
+        .setAudience(aud)
+        .setSubject(sub)
+        .setIssuedAt()
+        .setExpirationTime(exp)
+        .sign(privateKey)
+  })
+
+  test('a valid token gives the uid and email', async () => {
+    const { verifyFirebaseToken } = await import('./firebase.js')
+    assert.deepEqual(await verifyFirebaseToken(await sign(), PROJECT, keys), {
+      uid: 'uid-1',
+      email: 'a@example.com',
+      emailVerified: true,
+      name: 'A',
+    })
+  })
+  test('rejects another project, another issuer, expired, no subject, unknown key', async () => {
+    const { verifyFirebaseToken } = await import('./firebase.js')
+    const { SignJWT, generateKeyPair } = await import('jose')
+    await assert.rejects(verifyFirebaseToken(await sign({}, { aud: 'other-project' }), PROJECT, keys))
+    await assert.rejects(verifyFirebaseToken(await sign({}, { iss: 'https://evil.example' }), PROJECT, keys))
+    await assert.rejects(verifyFirebaseToken(await sign({}, { exp: Math.floor(Date.now() / 1000) - 120 }), PROJECT, keys))
+    await assert.rejects(verifyFirebaseToken(await sign({}, { sub: '' }), PROJECT, keys))
+    const other = (await generateKeyPair('RS256')).privateKey
+    const forged = await new SignJWT({ auth_time: 1 })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setIssuer(`https://securetoken.google.com/${PROJECT}`)
+      .setAudience(PROJECT)
+      .setSubject('uid-1')
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(other)
+    await assert.rejects(verifyFirebaseToken(forged, PROJECT, keys))
+  })
+})
+
+// ---- the routes load the way Vercel runs them ----
+
+test('every API route loads without require() of ES modules (Vercel’s Node runtime refuses it)', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const { readdirSync } = await import('node:fs')
+  const routes = readdirSync(new URL('../api', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js'))
+  assert.ok(routes.length >= 3)
+  for (const route of routes) {
+    const out = execFileSync(
+      process.execPath,
+      ['--no-experimental-require-module', '--input-type=module', '-e',
+        `const m = await import(${JSON.stringify(new URL(`../api/${route}`, import.meta.url).href)}); console.log(typeof m.default.fetch)`],
+      { encoding: 'utf8' },
+    )
+    assert.equal(out.trim(), 'function', route)
+  }
+})
