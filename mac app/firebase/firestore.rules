@@ -4,7 +4,7 @@ rules_version = '2';
 // settings document, users/{their Firebase uid}. Nothing else is readable.
 //
 // The Pro backend's collections (orders, licenses, webhookEvents) are written
-// and read only by the site's server (landing page/server/firebase.js) with the
+// and read only by the site's server (landing-page/server/firebase.js) with the
 // Admin SDK, which these rules don't apply to; apps get no access to them.
 service cloud.firestore {
   match /databases/{database}/documents {

@@ -22,7 +22,7 @@ Needs the Xcode Command Line Tools (`swiftc`), Node (the landing page's
 
 - **Same worlds as the site.** `build.sh` runs the landing page's
   `npm run build:app`, which builds `wallpaper.html` (one world full screen, see
-  `landing page/src/wallpaper.jsx`) with every world in its own chunk. The app
+  `landing-page/src/wallpaper.jsx`) with every world in its own chunk. The app
   bundles that output in `Contents/Resources/web` and serves it to a `WKWebView`
   under `mac3d://app/…` (`BundleSchemeHandler.swift`), so it works offline.
   Add or change a world on the site, rebuild, and the app has it.

@@ -6,7 +6,7 @@ import SystemConfiguration
 /// with Dodo's public license API (no secret key involved), remembers the
 /// activation, and checks it about once a day. Offline, Pro stays on.
 ///
-/// With the site's backend (landing page/api, server/): Buy asks it for a
+/// With the site's backend (landing-page/api, server/): Buy asks it for a
 /// checkout tied to the Google account you're signed in with, and signing in
 /// restores Pro bought with that account or its email (GET /api/pro). A key
 /// activated while signed in is linked to the account (POST /api/pro), so your
