@@ -817,7 +817,9 @@ function Pricing() {
                 it ships — on up to {PRO.macs} of your Macs.
               </p>
               <BuyProButton className="btn primary wide">Buy Pro — {PRO.price}</BuyProButton>
-              <p className="req install-note">Secure checkout by Dodo Payments · license key by email</p>
+              <p className="req install-note">
+                Checkout by Dodo Payments · <a href="/refunds">14-day refunds</a> · <a href="/terms">Terms</a>
+              </p>
             </>
           ) : (
             <span className="btn ghost wide" aria-disabled="true">
@@ -838,11 +840,14 @@ function Faq() {
     ['Can I turn the motion down?', 'Yes. Set parallax to Off, Subtle, Normal or Strong, or pause the animation from the menu bar. With macOS Reduce Motion on, the scene holds still.'],
     [
       'Does it need the internet? What about privacy?',
-      `No internet needed — every world is built into the app, with no tracking, no analytics and nothing downloaded after install. An account is optional: sign in with Google only if you want your settings (world, favourites, clock, parallax) synced between your Macs. Nothing else is stored, and you can sign out any time.${
-        PRO_ON_SALE
-          ? ' If you buy Pro, we keep a record of the purchase (your email, license key and, if you were signed in, which Google account it belongs to) so it can be restored on your other Macs, and the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it and about once a day to check it.'
-          : ''
-      }`,
+      <>
+        No internet needed — every world is built into the app, with no tracking, no analytics and nothing downloaded
+        after install. An account is optional: sign in with Google only if you want your settings (world, favourites,
+        clock, parallax) synced between your Macs. Nothing else is stored, and you can sign out any time.
+        {PRO_ON_SALE &&
+          ' If you buy Pro, we keep a record of the purchase (your email, license key and, if you were signed in, which Google account it belongs to) so it can be restored on your other Macs, and the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it and about once a day to check it.'}{' '}
+        The details are in the <a href="/privacy">Privacy Policy</a>.
+      </>,
       PRIVACY_ID,
     ],
     ...(PRO_ON_SALE
@@ -938,9 +943,10 @@ function Footer() {
         <a href="#worlds">Worlds</a>
         <a href="#features">Features</a>
         <a href="#pricing">Pricing</a>
-        <a href={`#${PRIVACY_ID}`} onClick={() => openFaq(PRIVACY_ID)}>
-          Privacy
-        </a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/refunds">Refunds</a>
+        <a href="mailto:support@mac3dwallpaper.com">Contact</a>
       </nav>
       <small>© 2026 mac3D Wallpaper. Made with a lot of layers.</small>
     </footer>

@@ -1651,6 +1651,11 @@ details[open] .plus {
   color: var(--muted);
   max-width: 60ch;
 }
+.faq details p a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---------- Final CTA ---------- */
 .final {

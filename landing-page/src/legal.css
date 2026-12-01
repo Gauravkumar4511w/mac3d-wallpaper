@@ -1,0 +1,166 @@
+/* The Terms, Refund Policy and Privacy Policy pages (terms.html, refunds.html,
+   privacy.html): plain HTML on the site's colours and type, no JavaScript
+   beyond the saved light/dark choice. */
+@import './index.css';
+
+:root {
+  --ink: #b8326c;
+  --accent: #ff7a59;
+}
+:root[data-theme='dark'] {
+  --ink: #f08bb7;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.legal-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--line);
+  background: var(--nav-bg);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+}
+.legal-top-inner,
+.legal-main,
+.legal-footer {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+.legal-top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+}
+.legal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 18px var(--display);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.legal-brand img {
+  flex: none;
+  filter: drop-shadow(0 3px 6px rgba(70, 20, 80, 0.25));
+}
+.legal-top nav,
+.legal-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.legal-top nav a:hover,
+.legal-footer nav a:hover,
+.legal-top nav a[aria-current='page'] {
+  color: var(--text);
+}
+.legal-top nav a[aria-current='page'] {
+  font-weight: 600;
+}
+
+.legal-main {
+  flex: 1;
+  padding-top: clamp(40px, 8vw, 72px);
+  padding-bottom: 64px;
+}
+.legal-main .kicker {
+  display: block;
+  margin-bottom: 14px;
+  font: 500 12.5px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.legal-main h1 {
+  margin: 0;
+  font: 700 clamp(34px, 6vw, 52px) / 1.05 var(--display);
+  letter-spacing: -0.04em;
+}
+.legal-main .updated {
+  margin: 14px 0 0;
+  font: 500 13px var(--mono);
+  color: var(--dim);
+}
+.legal-main .summary {
+  margin: 32px 0 8px;
+  padding: 20px 24px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.legal-main .summary p {
+  margin: 0;
+}
+.legal-main h2 {
+  margin: 44px 0 12px;
+  font: 650 22px / 1.25 var(--display);
+  letter-spacing: -0.02em;
+}
+.legal-main h3 {
+  margin: 24px 0 8px;
+  font: 600 17px var(--display);
+}
+.legal-main p,
+.legal-main li {
+  color: var(--muted);
+  line-height: 1.65;
+}
+.legal-main p {
+  margin: 0 0 14px;
+}
+.legal-main ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+.legal-main li {
+  margin: 6px 0;
+}
+.legal-main strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.legal-main a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.legal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 28px;
+  padding-bottom: 36px;
+  border-top: 1px solid var(--line);
+}
+.legal-footer small {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .legal-top-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+}
