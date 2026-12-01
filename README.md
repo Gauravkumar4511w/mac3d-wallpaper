@@ -36,6 +36,16 @@ cd "mac app"
 ./build.sh --dmg --install   # build, refresh the site's DMG, install to /Applications
 ```
 
+## Selling Pro
+
+mac3D Wallpaper Pro ($14.99 one-time) is sold through [Dodo Payments](https://dodopayments.com), the merchant of record: it takes the payment, handles sales tax and VAT, and emails the buyer a license key. No server of our own is involved — the site's **Buy Pro** button opens Dodo's hosted checkout, Dodo sends the buyer back to the site with their key, and the Mac app activates the key with Dodo's public license API (`mac app/Sources/License.swift`).
+
+Both read [`landing page/src/pro.json`](landing%20page/src/pro.json). While its `productId` is empty, Pro shows as "Coming soon" on the site and in the app. To put it on sale:
+
+1. In the Dodo dashboard, create a **one-time** product at the price in `pro.json`, with a **license key**: Activations Limit `3` (the `macs` value in `pro.json`), no expiration.
+2. Try it in **test mode** first: make the product in test mode, set `productId` to its `pdt_…` id and `testMode` to `true`, run the site (`npm run dev`), buy with Dodo's test card, then activate the key in an app built with that `pro.json` (`./build.sh`).
+3. To go live, use the live product's id with `testMode: false`, run `./build.sh --dmg` so the downloadable app can activate keys, and push to `main`.
+
 ## License
 
 [MIT](LICENSE) © 2026 Gauravkumar4511w

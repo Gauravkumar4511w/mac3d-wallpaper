@@ -12,7 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var shownWorld = ""
     private var launchedAtLogin = false
     private lazy var account = Account()
-    private lazy var model = AppModel(app: self, account: account)
+    private lazy var license = License()
+    private lazy var model = AppModel(app: self, account: account, license: license)
     private lazy var mainWindow = MainWindow(model: model)
     private var webRoot: URL {
         if let dev = ProcessInfo.processInfo.environment["MAC3D_WEB_ROOT"] { return URL(fileURLWithPath: dev) }
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         account.onRemoteSettings = { [weak self] remote in self?.applySynced(remote) }
         account.start()
+        license.start()
 
         SelfTest.runIfRequested(app: self)
         // Opened by hand (or for the first time): show the window, so the app
@@ -65,6 +67,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         mainWindow.show()
         return true
+    }
+
+    /// mac3dwallpaper://activate?key=… — the site's "Activate in the app" button
+    /// after checkout: opens the Pro page and activates the key.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme?.lowercased() == "mac3dwallpaper" && url.host?.lowercased() == "activate" {
+            let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .first(where: { $0.name == "key" })?.value ?? ""
+            mainWindow.show(page: .pro)
+            if !key.isEmpty, license.state == .free {
+                license.keyInput = key
+                license.activate(key)
+            }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

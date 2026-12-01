@@ -17,6 +17,12 @@ enum UITest {
         for page in AppModel.Page.allCases {
             shots.append(("settings-\(page.rawValue)", AnyView(SettingsView(model: model).onAppear { model.page = page })))
         }
+        if model.license.config != nil {
+            shots.append(("settings-pro-active", AnyView(SettingsView(model: model).onAppear {
+                model.page = .pro
+                model.license.previewActive()
+            })))
+        }
         for step in 0..<3 {
             shots.append(("setup-\(step + 1)", AnyView(OnboardingView(model: model, account: model.account).onAppear { model.setupStep = step })))
         }

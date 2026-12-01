@@ -6,7 +6,7 @@ import ServiceManagement
 @MainActor
 final class AppModel: ObservableObject {
     enum Page: String, CaseIterable, Identifiable {
-        case wallpaper, motion, general, account, about
+        case wallpaper, motion, general, account, pro, about
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
             case .motion: "Motion & Clock"
             case .general: "General"
             case .account: "Account & Sync"
+            case .pro: "Pro"
             case .about: "About"
             }
         }
@@ -23,6 +24,7 @@ final class AppModel: ObservableObject {
             case .motion: "cursorarrow.motionlines"
             case .general: "gearshape"
             case .account: "person.crop.circle"
+            case .pro: "sparkles"
             case .about: "info.circle"
             }
         }
@@ -30,18 +32,22 @@ final class AppModel: ObservableObject {
 
     weak var app: AppDelegate?
     let account: Account
+    let license: License
     private let settings = Settings.shared
 
     @Published var page: Page = .wallpaper
     @Published var onboarding: Bool
+    /// A page asked for while the first-launch setup was showing (e.g. Pro, from an activation link).
+    var pageAfterSetup: Page?
     // View state (this toolchain has no SwiftUI @State, so it lives here)
     @Published var hovered: String?
     @Published var setupStep = 0
     @Published var setupOpenAtLogin = true
 
-    init(app: AppDelegate?, account: Account) {
+    init(app: AppDelegate?, account: Account, license: License) {
         self.app = app
         self.account = account
+        self.license = license
         onboarding = !Settings.shared.onboarded
     }
 
@@ -120,7 +126,8 @@ final class AppModel: ObservableObject {
     func finishOnboarding() {
         if setupOpenAtLogin != openAtLogin { openAtLogin = setupOpenAtLogin }
         settings.onboarded = true
-        page = .wallpaper
+        page = pageAfterSetup ?? .wallpaper
+        pageAfterSetup = nil
         onboarding = false
     }
 

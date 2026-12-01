@@ -4,6 +4,8 @@ import { SCENES, loadWorld } from './scenes.jsx'
 import { LockClock } from './SceneView.jsx'
 import { WorldVideo, MacScreen, layerImage } from './WorldVideo.jsx'
 import { renderStillBlob } from './gl/runtime.js'
+import { PRO, PRO_ON_SALE, checkoutUrl } from './pro.js'
+import { ProThanks } from './Pro.jsx'
 import './App.css'
 
 const GPU_COUNT = SCENES.filter((s) => s.shader).length
@@ -797,19 +799,33 @@ function Pricing() {
           <InstallNote />
         </article>
         <article className="plan pro soon">
-          <span className="ribbon">Coming soon</span>
+          <span className="ribbon">{PRO_ON_SALE ? 'Early access' : 'Coming soon'}</span>
           <h3>mac3D Wallpaper Pro</h3>
           <p className="price">
-            $14.99<span>one-time, at launch</span>
+            {PRO.price}
+            <span>{PRO_ON_SALE ? 'one-time' : 'one-time, at launch'}</span>
           </p>
           <ul>
             <li>New worlds as they’re made</li>
             <li>Make your own from photos</li>
             <li>A different world on each display</li>
           </ul>
-          <span className="btn ghost wide" aria-disabled="true">
-            Not available yet
-          </span>
+          {PRO_ON_SALE ? (
+            <>
+              <p className="plan-note">
+                Buy once at the launch price. Pro features arrive in app updates, and your license unlocks each one as
+                it ships — on up to {PRO.macs} of your Macs.
+              </p>
+              <a className="btn primary wide" href={checkoutUrl()}>
+                Buy Pro — {PRO.price}
+              </a>
+              <p className="req install-note">Secure checkout by Dodo Payments · license key by email</p>
+            </>
+          ) : (
+            <span className="btn ghost wide" aria-disabled="true">
+              Not available yet
+            </span>
+          )}
         </article>
       </div>
     </section>
@@ -824,9 +840,27 @@ function Faq() {
     ['Can I turn the motion down?', 'Yes. Set parallax to Off, Subtle, Normal or Strong, or pause the animation from the menu bar. With macOS Reduce Motion on, the scene holds still.'],
     [
       'Does it need the internet? What about privacy?',
-      'No internet needed — every world is built into the app, with no tracking, no analytics and nothing downloaded after install. An account is optional: sign in with Google only if you want your settings (world, favourites, clock, parallax) synced between your Macs. Nothing else is stored, and you can sign out any time.',
+      `No internet needed — every world is built into the app, with no tracking, no analytics and nothing downloaded after install. An account is optional: sign in with Google only if you want your settings (world, favourites, clock, parallax) synced between your Macs. Nothing else is stored, and you can sign out any time.${
+        PRO_ON_SALE
+          ? ' If you buy Pro, the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it, and checks the key with them about once a day.'
+          : ''
+      }`,
       PRIVACY_ID,
     ],
+    ...(PRO_ON_SALE
+      ? [
+          [
+            'I bought Pro. How do I activate it?',
+            <>
+              Your license key is on the page you see after checkout and in the email from Dodo Payments. Open mac3D
+              Wallpaper, go to <b>Pro</b>, paste the key and click <b>Activate</b>. One license works on up to{' '}
+              {PRO.macs} of your Macs; to move it to another Mac, click <b>Deactivate on this Mac</b> on the old one
+              first.
+            </>,
+            'activate-pro',
+          ],
+        ]
+      : []),
     [
       'macOS says it can’t verify the app. How do I open it?',
       <>
@@ -948,6 +982,7 @@ export default function App() {
         <FinalCta idx={idx} />
       </main>
       <Footer />
+      <ProThanks onPhone={ON_PHONE} download={<DownloadButton className="btn ghost" label="Download the app" />} />
     </div>
   )
 }

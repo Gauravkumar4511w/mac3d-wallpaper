@@ -52,6 +52,7 @@ open at login, clock, parallax, optional sign-in). After that it's Settings:
 - **Motion & Clock**: Depth Clock, parallax (Off / Subtle / Normal / Strong), pause.
 - **General**: open at login, show the menu bar icon, show the setup again.
 - **Account & Sync**: optional Google sign-in (below).
+- **Pro**: buy mac3D Wallpaper Pro or enter its license key (below).
 
 While the window is open the app is in the Dock and ⌘-Tab; closing it returns
 it to the menu bar. Opened by Open at Login, it starts quietly without the window.
@@ -93,6 +94,25 @@ To turn it on (once, in the [Firebase console](https://console.firebase.google.c
 
 The plist's keys identify the app, they aren't secrets: access is guarded by
 the Firestore rules.
+
+## Pro
+
+The **Pro** page sells mac3D Wallpaper Pro and activates its license key
+(`Sources/License.swift`). **Buy Pro** opens Dodo Payments' checkout in the
+browser; afterwards the site shows the key with an **Activate in the app**
+button, which opens `mac3dwallpaper://activate?key=…` (the URL scheme is in
+`Info.plist`). The app activates the key with Dodo's public license API, checks
+that it's for this product, and keeps the activation in
+`~/Library/Application Support/mac3D Wallpaper/license.json` (mode 600). It
+checks the key about once a day; only a clear "not valid" from Dodo turns Pro
+off, so it keeps working offline. **Deactivate on this Mac** frees the
+activation for another Mac.
+
+`build.sh` bundles the landing page's `src/pro.json` (the Dodo product id, test
+or live mode, price, Macs per license); with no product id the page says Pro is
+coming. To try another config without rebuilding, set `MAC3D_PRO_CONFIG` to a
+JSON file. Nothing is gated on Pro yet: `License.isPro` is there for the Pro
+features as they're built. See the main README, "Selling Pro", to put it on sale.
 
 ## Self-test
 

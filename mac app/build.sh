@@ -58,6 +58,17 @@ else
   echo "› sync: no GoogleService-Info.plist — Google sign-in is off in this build"
 fi
 
+# mac3D Wallpaper Pro: the Dodo Payments product, shared with the site (see
+# the landing page's src/Pro.jsx). Without a productId, Pro isn't on sale.
+cp "$SITE/src/pro.json" "$APP/Contents/Resources/pro.json"
+PRO_ID=$(plutil -extract productId raw "$SITE/src/pro.json" 2>/dev/null || true)
+if [ -n "$PRO_ID" ]; then
+  [ "$(plutil -extract testMode raw "$SITE/src/pro.json")" = "true" ] && PRO_MODE="TEST mode" || PRO_MODE="live"
+  echo "› pro: on sale — Dodo product $PRO_ID ($PRO_MODE)"
+else
+  echo "› pro: not on sale (no productId in landing page/src/pro.json)"
+fi
+
 # Ad-hoc signature: fine on this Mac. To share it, sign with a Developer ID
 # and notarize (see README.md), or Gatekeeper will block it on other Macs.
 codesign --force --deep --sign - "$APP"
