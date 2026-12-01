@@ -57,7 +57,8 @@ export async function requestUser(request, deps, { required = false } = {}) {
   }
   try {
     return await deps.verifyToken(token)
-  } catch {
+  } catch (error) {
+    if (error instanceof HttpError) throw error // e.g. the server isn't set up (503), not the person's fault
     throw new HttpError(401, 'invalid_token', 'Your sign-in has expired. Sign in again.')
   }
 }

@@ -218,6 +218,15 @@ describe('/api/pro', () => {
     assert.equal((await call(getPro, 'GET')).status, 401)
     assert.equal((await call(getPro, 'GET', { token: 'forged' })).status, 401)
   })
+  test('a server that isn’t set up says so (503), not “sign in again”', async () => {
+    const { HttpError } = await import('./http.js')
+    deps.verifyToken = async () => {
+      throw new HttpError(503, 'not_configured', 'FIREBASE_SERVICE_ACCOUNT isn’t set on the server.')
+    }
+    const res = await call(getPro, 'GET', { token: 'token-ana' })
+    assert.equal(res.status, 503)
+    assert.equal(res.body.error, 'not_configured')
+  })
   test('a purchase started while signed in belongs to that account', async () => {
     await paid('pay_10', { customer: { email: 'someone-else@example.com' }, metadata: { uid: 'uid-bo', source: 'app' } })
     await grant('pay_10', 'KEY-10')
