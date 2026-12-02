@@ -326,7 +326,20 @@
   color: var(--muted);
 }
 .nav-links a {
+  white-space: nowrap;
   transition: color 0.2s;
+}
+@media (max-width: 1240px) {
+  .nav-links {
+    gap: 20px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 1100px) {
+  /* room for every link next to the brand and buttons */
+  .nav-links a[href='#anatomy'] {
+    display: none;
+  }
 }
 .nav-links a:hover {
   color: var(--text);
