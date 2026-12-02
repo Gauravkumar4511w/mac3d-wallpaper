@@ -13,14 +13,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var launchedAtLogin = false
     private lazy var account = Account()
     private lazy var license = License()
-    private lazy var model = AppModel(app: self, account: account, license: license)
+    private lazy var lockScreen = LockScreen()
+    private lazy var model = AppModel(app: self, account: account, license: license, lockScreen: lockScreen)
     private lazy var mainWindow = MainWindow(model: model)
     private var webRoot: URL {
         if let dev = ProcessInfo.processInfo.environment["MAC3D_WEB_ROOT"] { return URL(fileURLWithPath: dev) }
         return Bundle.main.resourceURL!.appendingPathComponent("web")
     }
     private var isTesting: Bool {
-        CommandLine.arguments.contains("--self-test") || CommandLine.arguments.contains("--render-ui")
+        ["--self-test", "--render-ui", "--render-lock"].contains { CommandLine.arguments.contains($0) }
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -32,7 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        lockScreen.app = self
+        if isTesting { lockScreen.beginTest() } // tests never touch the real Lock Screen
         if UITest.runIfRequested(model: model) { return }
+        if LockTest.runIfRequested(lock: lockScreen) { return }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = StatusIcon.image
@@ -59,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         account.onSignedIn = { [weak self] in self?.license.syncWithAccount() }
         license.start()
         license.syncWithAccount()
+        if !isTesting { lockScreen.start() }
 
         SelfTest.runIfRequested(app: self)
         // Opened by hand (or for the first time): show the window, so the app
@@ -141,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         shownWorld = id
         walls.forEach { $0.setWorld(id) }
         model.changed()
+        lockScreen.desktopWorldChanged()
     }
 
     var shownWorldID: String { shownWorld }
@@ -198,6 +204,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem?.isVisible = on
         model.changed()
     }
+
+    /// The Lock Screen was turned on or off (here, in the menu, or by itself).
+    func lockScreenChanged() { model.changed() }
 
     /// Settings that arrived from another Mac.
     private func applySynced(_ remote: SyncedSettings) {
@@ -286,6 +295,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        // The Lock Screen video is only redrawn while the Mac is unlocked.
+        let distributed = DistributedNotificationCenter.default()
+        for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            distributed.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { self.lockScreen.screenLockChanged(locked: locked) }
+            }
+        }
         // Low Power Mode on: hold the scene still until it's switched off.
         NotificationCenter.default.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange,
                                                object: nil, queue: .main) { _ in
@@ -364,6 +380,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         changes.submenu = changesMenu
         menu.addItem(changes)
+        if lockScreen.unsupportedReason == nil || lockScreen.settings.enabled {
+            menu.addItem(item("Show on Lock Screen", #selector(toggleLockScreen), on: lockScreen.settings.enabled))
+        }
         menu.addItem(.separator())
 
         menu.addItem(item("Show Depth Clock", #selector(toggleClock), on: settings.showClock))
@@ -441,6 +460,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func togglePause() { setPaused(!settings.paused) }
+
+    @objc private func toggleLockScreen() { lockScreen.setEnabled(!lockScreen.settings.enabled) }
 
     @objc private func toggleLogin() {
         model.openAtLogin.toggle()
