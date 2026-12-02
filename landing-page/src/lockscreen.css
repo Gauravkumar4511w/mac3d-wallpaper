@@ -1,0 +1,460 @@
+/* =========================================================
+   Lock Screen section (LockScreen.jsx)
+   The lock screen's clock and widgets are laid out on a 1200×750 px
+   display (860×537.5 when the screen is small, with two cards) and
+   scaled to fit with --s, so they keep the app's proportions and the
+   text never hits the browser's minimum font size.
+   ========================================================= */
+.ls {
+  display: grid;
+  justify-items: center;
+  gap: clamp(26px, 3.5vw, 40px);
+}
+
+/* ---------- the display ---------- */
+.ls-device {
+  position: relative;
+  width: min(100%, 1040px);
+}
+.ls-device::before {
+  content: '';
+  position: absolute;
+  inset: 8% 6% -6%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--glow) 55%, transparent), transparent);
+  filter: blur(40px);
+  opacity: 0.55;
+}
+.ls-screen {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #000;
+  box-shadow:
+    0 0 0 clamp(6px, 1vw, 12px) #111115,
+    0 0 0 calc(clamp(6px, 1vw, 12px) + 1px) #2a2a31,
+    0 50px 90px -40px rgba(20, 18, 30, 0.55);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: #fff;
+}
+.ls-stand {
+  width: 20%;
+  height: clamp(34px, 5vw, 64px);
+  margin: clamp(6px, 1vw, 12px) auto 0;
+  background: linear-gradient(180deg, #bfc1c7, #e3e4e8 40%, #a5a8b0);
+  clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%);
+  filter: drop-shadow(0 18px 18px rgba(20, 18, 30, 0.25));
+}
+.ls-ui {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1200px;
+  height: 750px;
+  transform: scale(var(--s, 0.5));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.ls-ui.compact {
+  width: 860px;
+  height: 537.5px;
+}
+.ls-ui.compact .ls-slot:nth-child(n + 3) {
+  display: none;
+}
+
+/* macOS's own clock and password field (drawn by macOS, not the app) */
+.ls-clock {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.18);
+  color: rgba(255, 255, 255, 0.92);
+}
+.ls-clock span {
+  font-size: 19px;
+  font-weight: 600;
+}
+.ls-clock b {
+  font-size: 112px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.ls-login {
+  position: absolute;
+  left: 50%;
+  bottom: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  transform: translateX(-50%);
+}
+.ls-avatar {
+  width: 50px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.95) 0 21%, transparent 22%),
+    radial-gradient(ellipse 62% 48% at 50% 100%, rgba(255, 255, 255, 0.95) 0 70%, transparent 71%),
+    rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
+}
+.ls-pass {
+  padding: 6px 26px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.ls-caption {
+  position: absolute;
+  left: 34px;
+  bottom: 30px;
+  display: grid;
+  gap: 2px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+.ls-caption b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ls-caption span {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+/* ---------- the widgets ---------- */
+.ls-cards {
+  position: absolute;
+  display: flex;
+  gap: 14px;
+}
+.pos-clock .ls-cards {
+  top: 248px;
+  left: 0;
+  right: 0;
+  justify-content: center;
+  align-items: stretch;
+}
+.pos-left .ls-cards,
+.pos-right .ls-cards {
+  top: 50%;
+  flex-direction: column;
+  width: 280px;
+  transform: translateY(-50%);
+}
+.pos-clock .compact .ls-cards {
+  top: 196px;
+}
+.pos-left .ls-cards {
+  left: 44px;
+}
+.pos-right .ls-cards {
+  right: 44px;
+}
+.ls-slot {
+  display: flex;
+  animation: ls-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 70ms);
+}
+@keyframes ls-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+.ls-card {
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  padding: 15px 16px;
+  border-radius: 21px;
+  background: rgba(10, 10, 16, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5) brightness(0.84);
+  backdrop-filter: blur(16px) saturate(1.5) brightness(0.84);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  line-height: 1.25;
+}
+.pos-clock .ls-card {
+  height: 178px;
+}
+.pos-left .ls-card,
+.pos-right .ls-card {
+  width: 100%;
+}
+.ls-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.ls-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.88;
+}
+.ls-place svg {
+  width: 8.5px;
+}
+.ls-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ls-now b {
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+.ls-now .ls-icon {
+  font-size: 34px;
+}
+.ls-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  opacity: 0.84;
+}
+.ls-hours {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: auto;
+  padding-top: 9px;
+  text-align: center;
+}
+.ls-hours span {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.ls-hours small {
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+.ls-hours .ls-icon {
+  font-size: 16px;
+}
+.ls-hours b {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ls-weekday {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ff7466;
+}
+.ls-day {
+  font-size: 19px;
+  font-weight: 600;
+}
+.ls-agenda ul {
+  display: grid;
+  gap: 6px;
+  margin-top: 9px;
+  list-style: none;
+}
+.ls-agenda li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ls-agenda li i {
+  flex: none;
+  width: 3.5px;
+  height: 16px;
+  border-radius: 2px;
+}
+.ls-agenda li small {
+  flex: none;
+  width: 58px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+.ls-agenda li span {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ls-more {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.66;
+}
+.ls-message {
+  justify-content: center;
+}
+.ls-message p {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* ---------- the settings (the app's Lock Screen page, in a bar) ---------- */
+.ls-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.ls-seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 14px;
+  background: rgba(var(--fg-rgb), 0.06);
+}
+.ls-seg button {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  font: 500 14px var(--sans);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    box-shadow 0.2s;
+}
+.ls-seg button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow:
+    0 1px 2px rgba(20, 18, 30, 0.12),
+    0 0 0 1px var(--line);
+}
+.ls-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.ls-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--card);
+  font: 500 14px var(--sans);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ls-toggle i {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 19px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.16);
+  transition: background 0.25s;
+}
+.ls-toggle i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.2, 1.2);
+}
+.ls-toggle[aria-checked='true'] i {
+  background: var(--accent);
+}
+.ls-toggle[aria-checked='true'] i::after {
+  transform: translateX(13px);
+}
+.ls-seg button:focus-visible,
+.ls-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ls-points {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: clamp(40px, 5vw, 64px);
+}
+.ls-points > div {
+  display: grid;
+  gap: 6px;
+  padding: 22px 24px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.ls-points b {
+  font: 600 19px var(--display);
+  letter-spacing: -0.02em;
+}
+.ls-points span {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.ls-req {
+  margin-top: 18px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .ls-points {
+    grid-template-columns: 1fr;
+  }
+  .ls-controls {
+    border-radius: 18px;
+  }
+  .ls-seg {
+    width: 100%;
+  }
+  .ls-seg button {
+    flex: 1;
+    padding: 9px 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ls-slot {
+    animation: none;
+  }
+}

@@ -6,6 +6,7 @@ import { WorldVideo, MacScreen, layerImage } from './WorldVideo.jsx'
 import { renderStillBlob } from './gl/runtime.js'
 import { PRO, PRO_ON_SALE } from './pro.js'
 import { BuyProButton, ProThanks } from './Pro.jsx'
+import { LockScreen } from './LockScreen.jsx'
 import './App.css'
 
 const GPU_COUNT = SCENES.filter((s) => s.shader).length
@@ -414,6 +415,7 @@ function Nav({ theme, setTheme }) {
         <a href="#worlds">Worlds</a>
         <a href="#anatomy">How it works</a>
         <a href="#features">Features</a>
+        <a href="#lock-screen">Lock Screen</a>
         <a href="#pricing">Pricing</a>
         <a href="#faq">FAQ</a>
       </nav>
@@ -442,7 +444,7 @@ function Hero({ scene, idx, setIdx }) {
 
       <div className="hero-copy">
         <span className="eyebrow">
-          <i /> New for macOS · Depth Clock
+          <i /> New · Lock Screen &amp; widgets
         </span>
         <h1>
           Your desktop,
@@ -490,7 +492,7 @@ function Hero({ scene, idx, setIdx }) {
 }
 
 function Marquee() {
-  const items = ['Cursor parallax', 'Depth Clock', 'Time-of-day worlds', '4K–8K stills', 'Every display', 'Menu bar app', 'Apple silicon native', 'Works offline']
+  const items = ['Cursor parallax', 'Depth Clock', 'Lock Screen widgets', 'Time-of-day worlds', '4K–8K stills', 'Every display', 'Menu bar app', 'Apple silicon native', 'Works offline']
   const row = items.map((t) => (
     <span key={t}>
       {t}
@@ -516,7 +518,7 @@ function Ultra({ idx, setIdx }) {
           Real worlds. <span className="dim">Rendered live, saved in 4K to 8K.</span>
         </h2>
         <p>
-          In the app nothing is a video: every pixel is computed live on your Mac’s GPU at your display’s full
+          On your desktop nothing is a video: every pixel is computed live on your Mac’s GPU at your display’s full
           resolution, so nothing loops or repeats — and any moment saves as a 4K, 5K, 6K or true 8K still shaped for your
           screen. (The previews on this page are recordings of it.)
         </p>
@@ -780,7 +782,7 @@ function Pricing() {
   return (
     <section className="section" id="pricing">
       <div className="section-head center" data-reveal>
-        <span className="kicker">05 — Pricing</span>
+        <span className="kicker">06 — Pricing</span>
         <h2>Free to download. Every world included.</h2>
       </div>
       <div className="pricing" data-reveal>
@@ -792,6 +794,7 @@ function Pricing() {
           <ul>
             <li>All {SCENES.length} hand-built worlds</li>
             <li>Cursor parallax &amp; Depth Clock</li>
+            <li>Lock Screen &amp; widgets</li>
             <li>Time-of-day worlds</li>
             <li>Every display &amp; Space</li>
           </ul>
@@ -837,13 +840,26 @@ function Faq() {
     ['Will it slow down my Mac?', 'It stays out of the way. Animation stops whenever windows or full-screen apps cover the desktop, the screen is locked, or your Mac is in Low Power Mode — then it uses under 1% CPU. GPU worlds draw at a gentle 30 fps, and you can pause everything from the menu bar.'],
     ['Which Macs are supported?', 'Any Mac running macOS 13 Ventura or later — Apple silicon and Intel. It’s a native universal app.'],
     ['Does it work with multiple displays?', 'Yes. Every connected display gets the wallpaper, on every Space, and it adjusts when you plug a screen in or out. (A different world per display is planned for Pro.)'],
+    [
+      'Can it be on my Lock Screen?',
+      <>
+        Yes, on macOS 26 Tahoe or later. In mac3D Wallpaper, open <b>Lock Screen</b> and turn on <b>Show mac3D on the
+        Lock Screen</b>. The world joins macOS’s own Lock Screen wallpapers, so the clock, your password and Touch ID
+        work as always, and it plays as your screen saver too. Add widgets (the weather, the rest of today’s calendar, a
+        message like “If found, please call…”, the world’s name) under the clock or down one side; they refresh while
+        you use your Mac. Turn it off and your previous wallpaper comes back.
+      </>,
+      'lock-screen-faq',
+    ],
     ['Can I turn the motion down?', 'Yes. Set parallax to Off, Subtle, Normal or Strong, or pause the animation from the menu bar. With macOS Reduce Motion on, the scene holds still.'],
     [
       'Does it need the internet? What about privacy?',
       <>
-        No internet needed — every world is built into the app, with no tracking, no analytics and nothing downloaded
-        after install. An account is optional: sign in with Google only if you want your settings (world, favourites,
-        clock, parallax) synced between your Macs. Nothing else is stored, and you can sign out any time.
+        Your desktop needs no internet: every world is built into the app, with no tracking and no analytics. If you
+        put a world on the Lock Screen, the app downloads that world’s video, and the weather widget asks MET
+        Norway for the forecast for the city you choose; calendar events never leave your Mac. An account is optional:
+        sign in with Google only if you want your settings (world, favourites, clock, parallax) synced between your
+        Macs. Nothing else is stored, and you can sign out any time.
         {PRO_ON_SALE &&
           ' If you buy Pro, we keep a record of the purchase (your email, license key and, if you were signed in, which Google account it belongs to) so it can be restored on your other Macs, and the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it and about once a day to check it.'}{' '}
         The details are in the <a href="/privacy">Privacy Policy</a>.
@@ -883,7 +899,7 @@ function Faq() {
   return (
     <section className="section faq" id="faq">
       <div className="section-head" data-reveal>
-        <span className="kicker">06 — FAQ</span>
+        <span className="kicker">07 — FAQ</span>
         <h2>Questions, answered.</h2>
       </div>
       <div className="faq-list" data-reveal>
@@ -981,6 +997,7 @@ export default function App() {
         <Worlds idx={idx} setIdx={setIdx} />
         <Anatomy scene={scene} />
         <Features scene={scene} />
+        <LockScreen scene={scene} kicker="05 — Lock Screen" />
         <Pricing />
         <Faq />
         <FinalCta idx={idx} />
