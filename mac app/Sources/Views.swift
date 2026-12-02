@@ -32,6 +32,7 @@ struct SettingsView: View {
                 switch model.page {
                 case .wallpaper: WallpaperPage(model: model)
                 case .motion: MotionPage(model: model)
+                case .lockScreen: LockScreenPage(model: model, lock: model.lockScreen)
                 case .general: GeneralPage(model: model)
                 case .account: AccountPage(account: model.account, compact: false)
                 case .pro: ProPage(license: model.license, account: model.account)

@@ -14,6 +14,7 @@ enum UITest {
         NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
 
         model.license.account = model.account
+        if args.contains("--lock-demo") { model.lockScreen.showDemo() } else { model.lockScreen.beginTest() }
         var shots: [(String, AnyView)] = []
         for page in AppModel.Page.allCases {
             shots.append(("settings-\(page.rawValue)", AnyView(SettingsView(model: model).onAppear { model.page = page })))
@@ -38,7 +39,8 @@ enum UITest {
             return
         }
         let (name, view) = shots[index]
-        let size = NSSize(width: 960, height: 680)
+        // MAC3D_UI_HEIGHT renders taller windows, to see a whole page.
+        let size = NSSize(width: 960, height: ProcessInfo.processInfo.environment["MAC3D_UI_HEIGHT"].flatMap(Double.init) ?? 680)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)

@@ -6,12 +6,13 @@ import ServiceManagement
 @MainActor
 final class AppModel: ObservableObject {
     enum Page: String, CaseIterable, Identifiable {
-        case wallpaper, motion, general, account, pro, about
+        case wallpaper, motion, lockScreen, general, account, pro, about
         var id: String { rawValue }
         var title: String {
             switch self {
             case .wallpaper: "Wallpaper"
             case .motion: "Motion & Clock"
+            case .lockScreen: "Lock Screen"
             case .general: "General"
             case .account: "Account & Sync"
             case .pro: "Pro"
@@ -22,6 +23,7 @@ final class AppModel: ObservableObject {
             switch self {
             case .wallpaper: "photo.on.rectangle.angled"
             case .motion: "cursorarrow.motionlines"
+            case .lockScreen: "lock.display"
             case .general: "gearshape"
             case .account: "person.crop.circle"
             case .pro: "sparkles"
@@ -33,6 +35,7 @@ final class AppModel: ObservableObject {
     weak var app: AppDelegate?
     let account: Account
     let license: License
+    let lockScreen: LockScreen
     private let settings = Settings.shared
 
     @Published var page: Page = .wallpaper
@@ -44,10 +47,11 @@ final class AppModel: ObservableObject {
     @Published var setupStep = 0
     @Published var setupOpenAtLogin = true
 
-    init(app: AppDelegate?, account: Account, license: License) {
+    init(app: AppDelegate?, account: Account, license: License, lockScreen: LockScreen) {
         self.app = app
         self.account = account
         self.license = license
+        self.lockScreen = lockScreen
         onboarding = !Settings.shared.onboarded
     }
 

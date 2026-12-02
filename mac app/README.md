@@ -50,6 +50,8 @@ open at login, clock, parallax, optional sign-in). After that it's Settings:
   time of day / a new world every hour / every day (hourly and daily cycle
   through your favourites, or every world if there are none).
 - **Motion & Clock**: Depth Clock, parallax (Off / Subtle / Normal / Strong), pause.
+- **Lock Screen**: put a world on the Mac's own Lock Screen (and screen saver)
+  with widgets: weather, today's calendar, a message, the world's name. See below.
 - **General**: open at login, show the menu bar icon, show the setup again.
 - **Account & Sync**: optional Google sign-in (below).
 - **Pro**: buy mac3D Wallpaper Pro or enter its license key (below).
@@ -58,13 +60,66 @@ While the window is open the app is in the Dock and ⌘-Tab; closing it returns
 it to the menu bar. Opened by Open at Login, it starts quietly without the window.
 
 **The menu bar menu** has the same controls: Open mac3D Wallpaper… (⌘,),
-Worlds, Next World, Change Automatically, Show Depth Clock, Parallax, Pause
-Animations, Open at Login, About, Quit.
+Worlds, Next World, Change Automatically, Show on Lock Screen, Show Depth Clock,
+Parallax, Pause Animations, Open at Login, About, Quit.
 
 Settings live in `defaults read com.mac3d.wallpaper`.
 
-`--render-ui <dir> [--dark]` renders every page of the window and the setup
-steps to PNGs (off screen, nothing changed) — handy for checking the design.
+`--render-ui <dir> [--dark] [--lock-demo]` renders every page of the window
+and the setup steps to PNGs (off screen, nothing changed) — handy for checking
+the design.
+
+## Lock Screen
+
+macOS 26 and later. **Show mac3D on the Lock Screen** plays a world behind
+the Mac's own clock and password field, and as the screen saver; unlocking
+works as before. The Lock Screen can follow the desktop's world (including its
+automatic changes) or keep one of its own.
+
+- **How it gets there.** The Lock Screen and screen saver play an "aerial", a
+  video from macOS's catalog in `~/Library/Application Support/com.apple.wallpaper/aerials`.
+  The catalog accepts local videos, so the app adds one entry, "mac3D
+  Wallpaper", points it at its own video, selects it in the wallpaper store
+  (`Store/Index.plist`) and restarts the wallpaper services
+  (`Sources/AerialCatalog.swift`). The store is backed up first; turning the
+  option off removes the entry and brings the previous wallpaper back. None of
+  this is public API, so each step checks what it finds and touches nothing else.
+- **The video.** Each world's 8-second loop comes from the site
+  (`media/<id>/hd.mp4`, downloaded once into `~/Library/Caches`), filled to the
+  main display's shape, repeated to 32 s and encoded as HEVC Main 10 at up to
+  2560 px wide (`Sources/LockVideo.swift`, about 10 s on an M2).
+- **Widgets** (`Sources/LockWidgets.swift`): weather (place search with Apple
+  Maps, forecast from [MET Norway](https://api.met.no), free for commercial use
+  with attribution), the rest of today's calendar (asks for calendar access),
+  a message ("If found, please call…") and the world's name, on frosted glass,
+  under the clock or in a column on the left or right. macOS only plays videos
+  there, so the widgets are drawn into the video; it's redrawn while the Mac is
+  unlocked whenever what they show changes: the world, the forecast (fetched
+  every 30 minutes), the calendar, the day.
+- **Guard.** Every 10 minutes, on unlock and after each install, the app checks
+  the entry is still there (macOS rewrites the catalog when it updates its own
+  aerials) and still selected, and puts it back if not. Pick another wallpaper
+  in System Settings and mac3D steps back; if another app keeps taking the Lock
+  Screen, it steps back and says so.
+- **After macOS updates.** An update can ship a built-in catalog
+  (`WallpaperAerialsExtension.appex/Contents/Resources/entries.json`) with a
+  higher `version` than the downloaded one. The wallpaper service then ignores
+  the downloaded catalog, and every entry added to it, until it downloads the
+  next ("Loading fallback manifest" in `log show --predicate 'process ==
+  "WallpaperAerialsExtension"'`). Seen with macOS 27.2.1. The app then rebuilds
+  the catalog from the built-in list, keeping other apps' entries.
+- Lock Screen settings stay on this Mac (`defaults read com.mac3d.wallpaper lockScreen`).
+
+To try it without touching the real Lock Screen:
+
+```bash
+APP="build/mac3D Wallpaper.app/Contents/MacOS/mac3DWallpaper"
+"$APP" --render-lock /tmp/lock --world summit --demo [--position left]   # video + PNG, installs nothing
+MAC3D_UI_HEIGHT=1500 "$APP" --render-ui /tmp/ui --lock-demo                 # the settings page with sample widgets
+```
+
+`MAC3D_WALLPAPER_ROOT=<copy of the com.apple.wallpaper folder>` points the
+catalog code at a copy (and skips restarting the wallpaper services).
 
 ## Sign-in and sync
 
