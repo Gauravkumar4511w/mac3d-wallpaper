@@ -89,7 +89,8 @@ export async function emailKey(order, deps) {
   const claimed = await deps.store.updateOrder(order.orderId, (o) => (o && !taken(o) ? { fields: { emailedAt: claim } } : null))
   if (claimed?.emailedAt !== claim) return 'sent'
   try {
-    await deps.mailer.send(licenseEmail({ order, macs: deps.pro.macs, price: deps.pro.price }))
+    const price = order.priceLabel ?? deps.pro.prices[order.currency]?.label ?? `${order.amount} ${order.currency}`
+    await deps.mailer.send(licenseEmail({ order, macs: deps.pro.macs, price }))
     await deps.store.mergeOrder(order.orderId, { emailedAt: deps.now().toISOString(), emailError: null })
     return 'sent'
   } catch (error) {

@@ -18,12 +18,28 @@ import SystemConfiguration
 /// bundled by build.sh). With no Razorpay key id in it, Pro isn't on sale and
 /// the Pro page says it's coming.
 struct ProConfig: Decodable {
+    struct Price: Decodable {
+        let amount: Int
+        let label: String
+    }
+
     let keyId: String
-    let price: String
     let macs: Int
+    let defaultCurrency: String
+    let prices: [String: Price]
 
     /// Razorpay's test mode: activations made with it mean nothing to a live build, and vice versa.
     var testMode: Bool { keyId.hasPrefix("rzp_test_") }
+
+    /// Like most apps sold in India: ₹ on a Mac set to India (its time zone or
+    /// region), with UPI and Indian cards at checkout; the default ($) elsewhere.
+    var currency: String {
+        let india = ["Asia/Kolkata", "Asia/Calcutta"].contains(TimeZone.current.identifier)
+            || Locale.current.region?.identifier == "IN"
+        return india && prices["INR"] != nil ? "INR" : defaultCurrency
+    }
+
+    var price: String { prices[currency]?.label ?? prices[defaultCurrency]?.label ?? "" }
 
     /// The site and its API. MAC3D_SITE points the app at another one (e.g. http://localhost:5173).
     static let site = URL(string: ProcessInfo.processInfo.environment["MAC3D_SITE"] ?? "https://mac3dwallpaper.com")!
@@ -112,7 +128,7 @@ final class License: ObservableObject {
     /// Opens checkout in the browser: an order from our backend (email filled
     /// in, tied to your Google account), on the site with Razorpay's checkout.
     func openCheckout() {
-        guard config != nil, !openingCheckout else { return }
+        guard let config, !openingCheckout else { return }
         openingCheckout = true
         error = nil
         notice = nil
@@ -121,7 +137,7 @@ final class License: ObservableObject {
             let token = account?.isSignedIn == true ? try? await account?.idToken() : nil
             do {
                 let (status, body) = try await send(ProConfig.site.appendingPathComponent("api/checkout"), "POST",
-                                                    ["source": "app"], token: token)
+                                                    ["source": "app", "currency": config.currency], token: token)
                 if status == 409, body["error"] as? String == "already_pro" {
                     restore(from: body, manual: true)
                     return

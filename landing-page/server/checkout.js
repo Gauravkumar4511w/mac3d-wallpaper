@@ -6,8 +6,10 @@ import { paymentSignatureValid } from './razorpay.js'
 
 /* Checkout with Razorpay (Standard Checkout, which opens over the page).
 
-   POST /api/checkout { source: "site" | "app" }
-     Makes a Razorpay order for Pro and records it (orders/{order id}). Signed
+   POST /api/checkout { source: "site" | "app", currency?: "USD" | "INR" }
+     Makes a Razorpay order for Pro and records it (orders/{order id}), in the
+     currency the buyer's page asked for (₹ in India, $ elsewhere: see
+     checkoutCurrency). Signed
      in (the app sends its Firebase ID token): the email is filled in from the
      Google account, the purchase is tied to the account, and someone who
      already owns Pro gets a 409 instead of paying twice. Answers what the
@@ -21,6 +23,15 @@ import { paymentSignatureValid } from './razorpay.js'
      Razorpay's checkout hands the page a payment id and a signature; this
      checks them, makes sure the payment is captured, and answers the license
      key (and emails it). The webhook does the same, in case the page closes. */
+
+/** The checkout's currency: the one the site or app asked for (it shows ₹ in
+    India and lets the buyer switch), else ₹ when Vercel places the visitor in
+    India (x-vercel-ip-country), else the default. Only currencies in pro.json. */
+export function checkoutCurrency(requested, request, pro) {
+  if (typeof requested === 'string' && Object.hasOwn(pro.prices, requested)) return requested
+  if (request.headers.get('x-vercel-ip-country') === 'IN' && pro.prices.INR) return 'INR'
+  return pro.defaultCurrency
+}
 
 const sellable = (deps) => Boolean(deps.pro.keyId && deps.env.RAZORPAY_KEY_SECRET)
 
@@ -39,7 +50,7 @@ const checkoutOptions = (order, deps) => ({
 
 export async function createCheckout(request, deps) {
   requireSellable(deps)
-  const { source } = await readJson(request)
+  const { source, currency: requested } = await readJson(request)
   const user = await requestUser(request, deps)
 
   if (user) {
@@ -48,10 +59,12 @@ export async function createCheckout(request, deps) {
   }
 
   const from = source === 'app' ? 'app' : 'site'
+  const currency = checkoutCurrency(requested, request, deps.pro)
+  const price = deps.pro.prices[currency]
   const receipt = `pro_${randomBytes(12).toString('base64url')}`
   const created = await deps.razorpay.createOrder({
-    amount: deps.pro.amount,
-    currency: deps.pro.currency,
+    amount: price.amount,
+    currency,
     receipt,
     notes: { product: 'mac3D Wallpaper Pro', source: from, ...(user ? { uid: user.uid } : {}) },
   })
@@ -61,8 +74,9 @@ export async function createCheckout(request, deps) {
     orderId: created.id,
     status: 'created',
     mode: deps.mode,
-    amount: deps.pro.amount,
-    currency: deps.pro.currency,
+    amount: price.amount,
+    currency,
+    priceLabel: price.label,
     receipt,
     source: from,
     createdAt: deps.now().toISOString(),

@@ -4,8 +4,8 @@ import { SCENES, loadWorld } from './scenes.jsx'
 import { LockClock } from './SceneView.jsx'
 import { WorldVideo, MacScreen, layerImage } from './WorldVideo.jsx'
 import { renderStillBlob } from './gl/runtime.js'
-import { PRO, PRO_ON_SALE } from './pro.js'
-import { BuyProButton, ProThanks } from './Pro.jsx'
+import { PRO, PRO_ON_SALE, priceLabel } from './pro.js'
+import { BuyProButton, CurrencySwitch, ProThanks, useCurrency } from './Pro.jsx'
 import { LockScreen } from './LockScreen.jsx'
 import './App.css'
 
@@ -779,6 +779,7 @@ function Features({ scene }) {
 }
 
 function Pricing() {
+  const currency = useCurrency()
   return (
     <section className="section" id="pricing">
       <div className="section-head center" data-reveal>
@@ -805,7 +806,7 @@ function Pricing() {
           <span className="ribbon">{PRO_ON_SALE ? 'Early access' : 'Coming soon'}</span>
           <h3>mac3D Wallpaper Pro</h3>
           <p className="price">
-            {PRO.price}
+            {priceLabel(currency)}
             <span>{PRO_ON_SALE ? 'one-time' : 'one-time, at launch'}</span>
           </p>
           <ul>
@@ -819,7 +820,8 @@ function Pricing() {
                 Buy once at the launch price. Pro features arrive in app updates, and your license unlocks each one as
                 it ships — on up to {PRO.macs} of your Macs.
               </p>
-              <BuyProButton className="btn primary wide">Buy Pro — {PRO.price}</BuyProButton>
+              <BuyProButton className="btn primary wide">Buy Pro — {priceLabel(currency)}</BuyProButton>
+              <CurrencySwitch />
               <p className="req install-note">
                 Checkout by Razorpay · <a href="/refunds">14-day refunds</a> · <a href="/terms">Terms</a>
               </p>
