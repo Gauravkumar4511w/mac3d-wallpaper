@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { CURRENCIES, PRO, localCurrency, priceLabel } from './pro.js'
+import { CURRENCIES, PRO, localCurrency, priceLabel, sellsIn } from './pro.js'
 
 /* Buying Pro with Razorpay's Standard Checkout, which opens over the page.
 
@@ -36,11 +36,13 @@ function setCurrency(next) {
 const subscribeCurrency = (l) => (currencyListeners.add(l), () => currencyListeners.delete(l))
 export const useCurrency = () => useSyncExternalStore(subscribeCurrency, () => currency, () => PRO.defaultCurrency)
 
-/** "In India? Pay ₹799 …" / "Outside India? Pay $9.99" */
+/** "In India? Pay ₹799 …" / "Outside India? Pay $9.99" ("… $9.99 soon" while that
+    currency is only coming soon: nothing to switch to yet). */
 export function CurrencySwitch({ className = 'currency-switch' }) {
   const current = useCurrency()
   const other = CURRENCIES.find((c) => c !== current)
   if (!other) return null
+  if (!sellsIn(other)) return <p className="currency-soon">Outside India? Pro is {priceLabel(other)} there, coming soon.</p>
   return (
     <button type="button" className={className} onClick={() => setCurrency(other)}>
       {other === 'INR'

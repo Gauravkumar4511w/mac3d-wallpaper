@@ -408,7 +408,8 @@ struct ProPage: View {
 
     private var buy: some View {
         VStack(spacing: 16) {
-            header("sparkles", "mac3D Wallpaper Pro", "\(license.price) once · early access")
+            header("sparkles", "mac3D Wallpaper Pro",
+                   license.onSaleHere ? "\(license.price) once · early access" : "\(license.price) once · coming soon to your country")
             VStack(alignment: .leading, spacing: 9) {
                 ForEach(features, id: \.text) { feature in
                     HStack(spacing: 10) {
@@ -422,18 +423,26 @@ struct ProPage: View {
             .padding(16)
             .frame(width: 400, alignment: .leading)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Button { license.openCheckout() } label: {
-                HStack(spacing: 6) {
-                    if license.openingCheckout { ProgressView().controlSize(.small) }
-                    Text(license.openingCheckout ? "Opening checkout…" : "Buy Pro — \(license.price)")
+            if license.onSaleHere {
+                Button { license.openCheckout() } label: {
+                    HStack(spacing: 6) {
+                        if license.openingCheckout { ProgressView().controlSize(.small) }
+                        Text(license.openingCheckout ? "Opening checkout…" : "Buy Pro — \(license.price)")
+                    }
+                    .frame(minWidth: 220)
                 }
-                .frame(minWidth: 220)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(license.openingCheckout)
+                Text("One-time purchase · [14-day refunds](https://mac3dwallpaper.com/refunds) · [Terms](https://mac3dwallpaper.com/terms)")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button {} label: { Text("Coming soon in your country").frame(minWidth: 220) }
+                    .controlSize(.large)
+                    .disabled(true)
+                Text("Pro is on sale in India for now. Payments from other countries open soon, at this price.")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(license.openingCheckout)
-            Text("One-time purchase · [14-day refunds](https://mac3dwallpaper.com/refunds) · [Terms](https://mac3dwallpaper.com/terms)")
-                .font(.caption).foregroundStyle(.secondary)
 
             Divider().frame(width: 400).padding(.vertical, 4)
 

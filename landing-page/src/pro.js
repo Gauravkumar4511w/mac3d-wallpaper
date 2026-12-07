@@ -12,12 +12,20 @@ import pro from './pro.json'
      prices           per currency: amount (smallest unit: cents, paise) and the
                       label shown. Like most apps sold in India, buyers in India
                       pay in ₹ (UPI, Indian cards, netbanking), everyone else in $.
-     defaultCurrency  for buyers outside India. */
+     defaultCurrency  for buyers outside India.
+     comingSoon       currencies shown with their price but not sold yet: the
+                      site and the app say "coming soon" and the server makes
+                      no order in them. ["USD"] until Razorpay can take cards
+                      (or PayPal) from outside India; [] to sell everywhere. */
 
 export const PRO = pro
 export const PRO_ON_SALE = Boolean(pro.keyId)
 export const PRO_TEST_MODE = pro.keyId.startsWith('rzp_test_')
 export const CURRENCIES = Object.keys(pro.prices)
+const COMING_SOON = new Set(pro.comingSoon ?? [])
+
+/** True when Pro can be bought in this currency now (not just shown). */
+export const sellsIn = (currency) => PRO_ON_SALE && !COMING_SOON.has(currency)
 
 const INDIA_TIME_ZONES = new Set(['Asia/Kolkata', 'Asia/Calcutta'])
 

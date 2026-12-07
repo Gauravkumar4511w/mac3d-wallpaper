@@ -27,6 +27,8 @@ struct ProConfig: Decodable {
     let macs: Int
     let defaultCurrency: String
     let prices: [String: Price]
+    /// Currencies shown but not sold yet ("coming soon"): no Buy button, and the server makes no order in them.
+    let comingSoon: [String]?
 
     /// Razorpay's test mode: activations made with it mean nothing to a live build, and vice versa.
     var testMode: Bool { keyId.hasPrefix("rzp_test_") }
@@ -40,6 +42,9 @@ struct ProConfig: Decodable {
     }
 
     var price: String { prices[currency]?.label ?? prices[defaultCurrency]?.label ?? "" }
+
+    /// False while this Mac's currency is only coming soon (e.g. $ until Razorpay takes cards from outside India).
+    var onSaleHere: Bool { !(comingSoon ?? []).contains(currency) }
 
     /// The site and its API. MAC3D_SITE points the app at another one (e.g. http://localhost:5173).
     static let site = URL(string: ProcessInfo.processInfo.environment["MAC3D_SITE"] ?? "https://mac3dwallpaper.com")!
@@ -113,6 +118,7 @@ final class License: ObservableObject {
     var isPro: Bool { if case .pro = state { true } else { false } }
     var macs: Int { config?.macs ?? 3 }
     var price: String { config?.price ?? "" }
+    var onSaleHere: Bool { config?.onSaleHere ?? false }
 
     /// At launch: check the license if it's due, then about once a day.
     func start() {
