@@ -7,7 +7,7 @@ import { razorpayClient } from './razorpay.js'
    argument, so server/api.test.js can run them against fakes.
 
    src/pro.json holds the Razorpay key id (public: the checkout needs it too),
-   the price and Macs per license. Server environment (Vercel → Project →
+   the prices (₹ in India, $ elsewhere) and Macs per license. Server environment (Vercel → Project →
    Settings → Environment Variables):
      RAZORPAY_KEY_SECRET       Razorpay dashboard → Account & Settings → API Keys:
                                the secret of the key id in src/pro.json (test or live)

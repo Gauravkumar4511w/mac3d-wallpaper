@@ -1495,6 +1495,16 @@ h2 .dim {
   color: var(--on-ink);
   background: var(--ink);
 }
+.currency-switch {
+  margin: -6px auto 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.currency-switch:hover {
+  color: var(--ink);
+}
 .buy-error {
   margin-top: -6px;
   font-size: 14px;

@@ -1,7 +1,9 @@
 {
   "keyId": "",
-  "price": "$9.99",
-  "amount": 999,
-  "currency": "USD",
-  "macs": 3
+  "macs": 3,
+  "defaultCurrency": "USD",
+  "prices": {
+    "USD": { "amount": 999, "label": "$9.99" },
+    "INR": { "amount": 79900, "label": "₹799" }
+  }
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { beforeEach, describe, test } from 'node:test'
-import { confirmCheckout, createCheckout, getCheckout } from './checkout.js'
+import { checkoutCurrency, confirmCheckout, createCheckout, getCheckout } from './checkout.js'
 import { route } from './http.js'
 import { activate, deactivate, validate } from './license.js'
 import { licenseEmail } from './mail.js'
@@ -15,7 +15,12 @@ const KEY_ID = 'rzp_test_abc123'
 const KEY_SECRET = 'test-key-secret'
 const WEBHOOK_SECRET = 'test-webhook-secret'
 const NOW = new Date('2026-12-07T12:00:00Z')
-const PRO = { keyId: KEY_ID, price: '$9.99', amount: 999, currency: 'USD', macs: 3 }
+const PRO = {
+  keyId: KEY_ID,
+  macs: 3,
+  defaultCurrency: 'USD',
+  prices: { USD: { amount: 999, label: '$9.99' }, INR: { amount: 79900, label: '₹799' } },
+}
 
 function memoryStore() {
   const orders = new Map()
@@ -110,8 +115,8 @@ beforeEach(() => {
 
 // ---- helpers ----
 
-async function call(handler, method, { token, body, url = 'https://mac3dwallpaper.com/api/x' } = {}) {
-  const headers = token ? { authorization: `Bearer ${token}` } : {}
+async function call(handler, method, { token, body, url = 'https://mac3dwallpaper.com/api/x', headers: extra = {} } = {}) {
+  const headers = { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra }
   const res = await route({ [method]: (r) => handler(r, deps) }).fetch(
     new Request(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }),
   )
@@ -121,8 +126,8 @@ async function call(handler, method, { token, body, url = 'https://mac3dwallpape
 const hmac = (message, secret) => createHmac('sha256', secret).update(message).digest('hex')
 
 /** Starts a checkout (as the site, or the app with a token) → the order id. */
-async function startCheckout({ token, source = 'site' } = {}) {
-  const res = await call(createCheckout, 'POST', { token, body: { source } })
+async function startCheckout({ token, source = 'site', currency } = {}) {
+  const res = await call(createCheckout, 'POST', { token, body: { source, ...(currency ? { currency } : {}) } })
   assert.equal(res.status, 200, JSON.stringify(res.body))
   return res.body.orderId
 }
@@ -233,6 +238,38 @@ describe('/api/checkout', () => {
     } finally {
       console.error = original
     }
+  })
+})
+
+describe('₹ in India, $ elsewhere', () => {
+  test('the page asks for ₹: a ₹799 order, recorded with its price', async () => {
+    const res = await call(createCheckout, 'POST', { body: { source: 'site', currency: 'INR' } })
+    assert.equal(res.body.amount, 79900)
+    assert.equal(res.body.currency, 'INR')
+    assert.deepEqual(deps.razorpay.calls[0][1].amount, 79900)
+    assert.equal(deps.razorpay.calls[0][1].currency, 'INR')
+    const order = deps.store.orders.get(res.body.orderId)
+    assert.equal(order.currency, 'INR')
+    assert.equal(order.priceLabel, '₹799')
+  })
+  test('no choice sent: ₹ for an Indian IP, $ otherwise; unknown currencies fall back', () => {
+    const req = (country) => new Request('https://x/api/checkout', { headers: country ? { 'x-vercel-ip-country': country } : {} })
+    assert.equal(checkoutCurrency(undefined, req('IN'), PRO), 'INR')
+    assert.equal(checkoutCurrency(undefined, req('US'), PRO), 'USD')
+    assert.equal(checkoutCurrency(undefined, req(), PRO), 'USD')
+    assert.equal(checkoutCurrency('USD', req('IN'), PRO), 'USD') // the buyer switched to $
+    assert.equal(checkoutCurrency('EUR', req('US'), PRO), 'USD')
+    assert.equal(checkoutCurrency('toString', req('US'), PRO), 'USD')
+    assert.equal(checkoutCurrency(undefined, req('IN'), { ...PRO, prices: { USD: PRO.prices.USD } }), 'USD')
+  })
+  test('a ₹ purchase gets its key and a ₹799 email', async () => {
+    const orderId = await startCheckout({ currency: 'INR' })
+    const payment = pay(orderId, { amount: 79900, currency: 'INR', method: 'upi', international: false })
+    const res = await confirm(orderId, payment.id)
+    assert.equal(res.body.status, 'paid')
+    assert.equal(deps.store.orders.get(orderId).method, 'upi')
+    assert.ok(sent[0].text.includes('₹799'))
+    assert.ok(!sent[0].text.includes('$9.99'))
   })
 })
 

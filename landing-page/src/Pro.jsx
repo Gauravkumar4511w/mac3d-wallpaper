@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { PRO } from './pro.js'
+import { CURRENCIES, PRO, localCurrency, priceLabel } from './pro.js'
 
 /* Buying Pro with Razorpay's Standard Checkout, which opens over the page.
 
@@ -9,6 +9,46 @@ import { PRO } from './pro.js'
    license key (POST /api/checkout/confirm), and ProThanks shows it. The Mac
    app's Buy button opens this page as /?buy=order_…, and the checkout opens
    for that order on its own. */
+
+/* The currency the page sells in: ₹ for visitors in India, $ elsewhere (like
+   most apps sold in India), or whichever the visitor switched to, remembered
+   in this browser. */
+const CURRENCY_KEY = 'mac3d-pro-currency'
+let currency = (() => {
+  try {
+    const saved = localStorage.getItem(CURRENCY_KEY)
+    if (saved && PRO.prices[saved]) return saved
+  } catch {
+    // no storage (private window, blocked): use the local default
+  }
+  return localCurrency()
+})()
+const currencyListeners = new Set()
+function setCurrency(next) {
+  currency = next
+  try {
+    localStorage.setItem(CURRENCY_KEY, next)
+  } catch {
+    // not remembered, still switched
+  }
+  for (const listener of currencyListeners) listener()
+}
+const subscribeCurrency = (l) => (currencyListeners.add(l), () => currencyListeners.delete(l))
+export const useCurrency = () => useSyncExternalStore(subscribeCurrency, () => currency, () => PRO.defaultCurrency)
+
+/** "In India? Pay ₹799 …" / "Outside India? Pay $9.99" */
+export function CurrencySwitch({ className = 'currency-switch' }) {
+  const current = useCurrency()
+  const other = CURRENCIES.find((c) => c !== current)
+  if (!other) return null
+  return (
+    <button type="button" className={className} onClick={() => setCurrency(other)}>
+      {other === 'INR'
+        ? `In India? Pay ${priceLabel('INR')} with UPI or Indian cards`
+        : `Outside India? Pay ${priceLabel(other)}`}
+    </button>
+  )
+}
 
 // What ProThanks shows: null, or { outcome, licenseKey?, email?, emailed?, orderId? }
 let result = null
@@ -82,6 +122,7 @@ async function openCheckout(order) {
 }
 
 export function BuyProButton({ className, children }) {
+  const current = useCurrency()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -90,7 +131,7 @@ export function BuyProButton({ className, children }) {
     setBusy(true)
     setError('')
     try {
-      await openCheckout(await post('/api/checkout', { source: 'site' }))
+      await openCheckout(await post('/api/checkout', { source: 'site', currency: current }))
     } catch {
       setError('Checkout couldn’t open. Check your connection and try again.')
     } finally {
@@ -132,6 +173,7 @@ async function openFromApp(orderId) {
    or what's happening with the payment. */
 export function ProThanks({ onPhone, download }) {
   const ret = useResult()
+  const current = useCurrency()
   const [copied, setCopied] = useState(false)
   const dialog = useRef(null)
 
@@ -276,7 +318,7 @@ export function ProThanks({ onPhone, download }) {
             <div className="store-row">
               {/* the checkout can't open over this dialog (a modal dialog makes the page behind it inert) */}
               <a className="btn primary" href="#pricing" onClick={close}>
-                Buy Pro — {PRO.price}
+                Buy Pro — {priceLabel(current)}
               </a>
               <button type="button" className="btn ghost" onClick={close}>
                 Close

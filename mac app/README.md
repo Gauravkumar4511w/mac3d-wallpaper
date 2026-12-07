@@ -176,8 +176,9 @@ does it on demand); a key activated while signed in is linked to the account
 `MAC3D_SITE` points the app at another site (e.g. `http://localhost:5173`).
 
 `build.sh` bundles the landing page's `src/pro.json` (the Razorpay key id,
-whose `rzp_test_` prefix means test mode, the price and Macs per license); with
-no key id the page says Pro is coming. To try another config without rebuilding, set `MAC3D_PRO_CONFIG` to a
+whose `rzp_test_` prefix means test mode, the prices and Macs per license); with
+no key id the page says Pro is coming. A Mac set to India (time zone
+Asia/Kolkata or region India) sees and pays ₹799, others $9.99. To try another config without rebuilding, set `MAC3D_PRO_CONFIG` to a
 JSON file. Nothing is gated on Pro yet: `License.isPro` is there for the Pro
 features as they're built. See the main README, "Selling Pro", to put it on sale.
 

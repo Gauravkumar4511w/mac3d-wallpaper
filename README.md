@@ -38,7 +38,7 @@ cd "mac app"
 
 ## Selling Pro
 
-mac3D Wallpaper Pro ($9.99 one-time) is paid with [Razorpay](https://razorpay.com). Razorpay only takes the payment: a small backend on Vercel makes the orders, issues and emails the license keys, and runs the license API the Mac app activates keys with (`mac app/Sources/License.swift`).
+mac3D Wallpaper Pro (one-time: ₹799 in India, $9.99 elsewhere) is paid with [Razorpay](https://razorpay.com). Razorpay only takes the payment: a small backend on Vercel makes the orders, issues and emails the license keys, and runs the license API the Mac app activates keys with (`mac app/Sources/License.swift`).
 
 | Route (`landing-page/api/`) | What it does |
 | --- | --- |
@@ -52,9 +52,9 @@ mac3D Wallpaper Pro ($9.99 one-time) is paid with [Razorpay](https://razorpay.co
 
 The code is in `landing-page/server/` (`npm run test:api` runs it against fakes). Keys look like `M3D-XXXXX-XXXXX-XXXXX-XXXXX`. Orders and keys made with a `rzp_test_` key id don't count once the site sells with a live key.
 
-Both the site and the app read [`landing-page/src/pro.json`](landing-page/src/pro.json): the Razorpay key id, the price shown, the `amount` charged in cents with its `currency`, and the Macs per key. While `keyId` is empty, Pro shows as "Coming soon" everywhere. To put it on sale:
+Both the site and the app read [`landing-page/src/pro.json`](landing-page/src/pro.json): the Razorpay key id, the Macs per key, and `prices` per currency (`amount` in the smallest unit, cents or paise, and the `label` shown). Like most apps sold in India, visitors in India see and pay ₹799 (UPI, Indian cards, netbanking) and everyone else $9.99 (`defaultCurrency`): the site and app pick ₹ from the time zone (Asia/Kolkata) or an India locale and offer a switch, and the server falls back to Vercel's visitor country. While `keyId` is empty, Pro shows as "Coming soon" everywhere. To put it on sale:
 
-1. **Razorpay account.** Sign up and finish KYC. Charging in USD needs **International Payments** turned on (Account & Settings), which Razorpay approves separately; until then, set `currency` to `INR` and `amount` in paise, or Razorpay refuses the order. Keep **auto-capture** on (the default) under Account & Settings → Payment capture.
+1. **Razorpay account.** Sign up and finish KYC. ₹ payments work on an activated account. Charging in USD, and taking foreign cards in any currency, needs **International Payments** turned on (Account & Settings), which Razorpay approves separately. Until then only buyers paying with Indian methods can complete a purchase; setting `defaultCurrency` to `INR` shows everyone the ₹ price. Keep **auto-capture** on (the default) under Account & Settings → Payment capture.
 2. **Server settings.** In Vercel → the `mac3d-wallpaper` project → Settings → Environment Variables, add:
    - `RAZORPAY_KEY_SECRET`: Razorpay → Account & Settings → API Keys → generate a key (start in **Test Mode**); its secret. The key id goes in `pro.json`.
    - `RAZORPAY_WEBHOOK_SECRET`: Razorpay → Account & Settings → Webhooks → add `https://mac3dwallpaper.com/api/webhooks/razorpay` with a secret you make up, and the events `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed` and all `payment.dispute.*`.
