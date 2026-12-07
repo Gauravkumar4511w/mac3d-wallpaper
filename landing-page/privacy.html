@@ -45,7 +45,7 @@
     <main class="legal-main">
       <span class="kicker">mac3D Wallpaper</span>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated 2 December 2026</p>
+      <p class="updated">Last updated 7 December 2026</p>
 
       <div class="summary">
         <p>
@@ -77,9 +77,9 @@
           requested) to run and protect the service.
         </li>
         <li>
-          When you buy Pro, the checkout is run by Dodo Payments, and its privacy policy covers what you enter there.
-          After paying, Dodo sends you back to our site with your order number, payment status, email address and
-          license key in the page address so the page can show them; the page then removes them from the address bar.
+          When you buy Pro, the checkout window is run by Razorpay, and its privacy policy covers what you enter there
+          (such as your email address, phone number and payment details). After you pay, Razorpay gives the page your
+          order and payment numbers, and our server checks them and answers your license key so the page can show it.
         </li>
       </ul>
 
@@ -131,13 +131,14 @@
       <h3>mac3D Wallpaper Pro</h3>
       <ul>
         <li>
-          Payments are handled by <strong>Dodo Payments</strong>, our Merchant of Record. We never see or store your
-          card or bank details.
+          Payments are handled by <strong>Razorpay</strong>, our payment gateway. We never see or store your card or
+          bank details.
         </li>
         <li>
-          From Dodo Payments we receive and keep a record of your purchase: your email address and name, Dodo
-          customer and order numbers, the amount and currency, the payment status, any refund or dispute, and your
-          license key.
+          We keep a record of your purchase: your email address, the Razorpay order and payment numbers, the amount
+          and currency, the kind of payment method (such as card or UPI) and whether it was international, the payment
+          status, any refund or dispute, and the license key we issue you. If you start the checkout from the app
+          while signed in with Google, we also keep the name and email of that account, which fill in the checkout.
         </li>
         <li>
           If you buy Pro while signed in with Google, if your purchase email is your Google account’s email, or if you
@@ -149,9 +150,14 @@
           Vercel.
         </li>
         <li>
-          When you activate Pro, the app sends your license key and your Mac’s name (as set in System Settings) to
-          Dodo Payments. Your Mac’s name helps you tell your Macs apart in your Dodo account. After that, the app sends
-          the license key to Dodo about once a day to check it’s still valid.
+          We email your license key to the address you paid with, from support@mac3dwallpaper.com, through Hostinger’s
+          email service.
+        </li>
+        <li>
+          When you activate Pro, the app sends your license key and your Mac’s name (as set in System Settings) to our
+          server, which keeps a list of the Macs your key is active on (up to 3), so we can help you tell them apart.
+          After that, the app sends the license key to our server about once a day to check it’s still valid, and we
+          note when each Mac last checked.
         </li>
       </ul>
 
@@ -165,7 +171,8 @@
       <ul>
         <li><strong>Google</strong>: Firebase Authentication, Cloud Firestore, Google Fonts.</li>
         <li><strong>Vercel</strong>: hosting for the site and its API.</li>
-        <li><strong>Dodo Payments</strong>: payments, tax, receipts and license keys.</li>
+        <li><strong>Razorpay</strong>: payments.</li>
+        <li><strong>Hostinger</strong>: email (license key emails and support).</li>
       </ul>
       <p>
         If you use the Lock Screen’s weather widget, the app also contacts Apple (Apple Maps) and MET Norway directly, as
@@ -180,8 +187,8 @@
       <ul>
         <li>Synced settings: until you ask us to delete them.</li>
         <li>
-          Purchase records: as long as needed to provide Pro and meet legal and tax obligations. Dodo Payments keeps its
-          own records as the seller.
+          Purchase records: as long as needed to provide Pro and meet legal and tax obligations. Razorpay keeps its
+          own records of payments, as payment providers must.
         </li>
         <li>Server logs: for the periods Vercel and Google keep them.</li>
       </ul>

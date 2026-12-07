@@ -38,28 +38,32 @@ cd "mac app"
 
 ## Selling Pro
 
-mac3D Wallpaper Pro ($9.99 one-time) is sold through [Dodo Payments](https://dodopayments.com), the merchant of record: it takes the payment, handles sales tax and VAT, and emails the buyer a license key. The Mac app activates keys with Dodo's public license API (`mac app/Sources/License.swift`), and a small backend on Vercel adds the rest:
+mac3D Wallpaper Pro ($9.99 one-time) is paid with [Razorpay](https://razorpay.com). Razorpay only takes the payment: a small backend on Vercel makes the orders, issues and emails the license keys, and runs the license API the Mac app activates keys with (`mac app/Sources/License.swift`).
 
 | Route (`landing-page/api/`) | What it does |
 | --- | --- |
-| `POST /api/checkout` | Makes a Dodo checkout session. The site opens it over the page (Dodo's overlay); the app opens it in the browser with your Google email filled in and the purchase tied to your account. Someone who already owns Pro gets their key back instead of paying twice. |
-| `POST /api/webhooks/dodo` | Dodo's webhook: records every order, its license key, refunds and disputes in Firestore (`orders/{payment_id}`). Dodo turns keys off after a refund; a lost dispute turns the key off through Dodo's API. |
+| `POST /api/checkout` | Makes a Razorpay order and records it in Firestore (`orders/{order id}`). The site opens Razorpay's checkout over the page; the app opens the site at `/?buy=order_…`, with your Google email filled in and the purchase tied to your account. Someone who already owns Pro gets their key back instead of paying twice. |
+| `GET /api/checkout?order=…` | The checkout for an order the app started (the site opens it). |
+| `POST /api/checkout/confirm` | After paying, the page sends Razorpay's payment id and signature; the server checks the signature, makes sure the payment is captured, issues the license key, emails it and answers it so the page can show it. |
+| `POST /api/webhooks/razorpay` | Razorpay's webhook: does the same if the page closed early, and records failed attempts, refunds and disputes. A full refund or a lost dispute turns the key off. |
+| `POST /api/license/activate`, `/validate`, `/deactivate` | The app's license API: a key works on up to 3 Macs at a time (`licenses/{sha256(key)}`), and only while its order is paid. |
 | `GET /api/pro` | Signed in with Google: the account's Pro purchase and key (bought while signed in, or with the account's email). The app activates it, so Pro follows the account to every Mac. |
 | `POST /api/pro` | Links a key activated while signed in to the account. |
 
-The code is in `landing-page/server/` (`npm run test:api` runs it against fakes). If the backend is down or not set up, the site and app fall back to Dodo's plain payment link and keys still activate, so a sale never depends on it.
+The code is in `landing-page/server/` (`npm run test:api` runs it against fakes). Keys look like `M3D-XXXXX-XXXXX-XXXXX-XXXXX`. Orders and keys made with a `rzp_test_` key id don't count once the site sells with a live key.
 
-Both the site and the app read [`landing-page/src/pro.json`](landing-page/src/pro.json). While its `productId` is empty, Pro shows as "Coming soon" everywhere. To put it on sale:
+Both the site and the app read [`landing-page/src/pro.json`](landing-page/src/pro.json): the Razorpay key id, the price shown, the `amount` charged in cents with its `currency`, and the Macs per key. While `keyId` is empty, Pro shows as "Coming soon" everywhere. To put it on sale:
 
-1. **Dodo product.** In the Dodo dashboard, create a **one-time** product at the price in `pro.json`, with a **license key**: Activations Limit `3` (the `macs` value in `pro.json`), no expiration. Start in **test mode**.
+1. **Razorpay account.** Sign up and finish KYC. Charging in USD needs **International Payments** turned on (Account & Settings), which Razorpay approves separately; until then, set `currency` to `INR` and `amount` in paise, or Razorpay refuses the order. Keep **auto-capture** on (the default) under Account & Settings → Payment capture.
 2. **Server settings.** In Vercel → the `mac3d-wallpaper` project → Settings → Environment Variables, add:
-   - `DODO_API_KEY`: Dodo → Developer → API Keys (a test key for a test product).
-   - `DODO_WEBHOOK_SECRET`: Dodo → Developer → Webhooks → add the endpoint `https://mac3dwallpaper.com/api/webhooks/dodo` (all payment, refund, dispute, license key and entitlement grant events) → its signing secret.
+   - `RAZORPAY_KEY_SECRET`: Razorpay → Account & Settings → API Keys → generate a key (start in **Test Mode**); its secret. The key id goes in `pro.json`.
+   - `RAZORPAY_WEBHOOK_SECRET`: Razorpay → Account & Settings → Webhooks → add `https://mac3dwallpaper.com/api/webhooks/razorpay` with a secret you make up, and the events `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed` and all `payment.dispute.*`.
    - `FIREBASE_SERVICE_ACCOUNT`: Firebase console → `mac3d-wallpaper` → Project settings → Service accounts → Generate new private key; paste the whole JSON.
+   - `SMTP_USER` and `SMTP_PASS`: the `support@mac3dwallpaper.com` mailbox at Hostinger, which emails the keys (`SMTP_HOST` and `SMTP_PORT` default to `smtp.hostinger.com` and `465`). Without them no email is sent; the key still shows after checkout and restores through Google sign-in.
 
-   For local runs, put the same three in `landing-page/.env.local` (git-ignored); `npm run dev` serves the API too.
-3. **Try it in test mode.** Set `productId` to the test product's `pdt_…` id and `testMode` to `true`, deploy, buy with Dodo's test card, and check the order appears in Firestore and the key activates in an app built with that `pro.json` (`./build.sh`).
-4. **Go live.** Switch to the live product's id, `testMode: false` and live Dodo keys (a live webhook endpoint has its own secret), run `./build.sh --dmg` so the downloadable app has the Pro page, and push to `main`.
+   For local runs, put the same settings in `landing-page/.env.local` (git-ignored); `npm run dev` serves the API too.
+3. **Try it in test mode.** Put the `rzp_test_…` key id in `pro.json`, deploy, buy with a Razorpay test card (e.g. `4100 2800 0000 1007`, any future date and CVV) or the UPI id `success@razorpay`, and check the order appears in Firestore, the key arrives by email and activates in an app built with that `pro.json` (`./build.sh`).
+4. **Go live.** Generate live API keys (and a live webhook with its own secret), put the `rzp_live_…` key id in `pro.json` and the live secrets in Vercel, run `./build.sh --dmg` so the downloadable app has the Pro page, and push to `main`.
 
 ## License
 

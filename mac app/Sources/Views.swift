@@ -453,7 +453,7 @@ struct ProPage: View {
             }
             .disabled(license.state == .activating)
             .frame(width: 400)
-            Text("Your key is in the email from Dodo Payments. One license works on up to \(license.macs) of your Macs.")
+            Text("Your key is on the page after checkout and in the email we sent you. One license works on up to \(license.macs) of your Macs.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
             restoreHint
         }

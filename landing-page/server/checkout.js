@@ -1,35 +1,128 @@
+import { randomBytes } from 'node:crypto'
 import { HttpError, json, readJson } from './http.js'
+import { emailKey, fulfil } from './orders.js'
 import { requestUser, resolvePro } from './pro.js'
+import { paymentSignatureValid } from './razorpay.js'
 
-/* POST /api/checkout { source: "site" | "app" } → { url }
+/* Checkout with Razorpay (Standard Checkout, which opens over the page).
 
-   Creates a Dodo checkout session for Pro. Signed in (the app sends its
-   Firebase ID token): the email is filled in from the Google account, the
-   purchase is tied to the account, and someone who already owns Pro gets a
-   409 instead of paying twice. After paying, Dodo sends the buyer back to
-   this site with ?payment_id=…&status=…&license_key=… (see src/Pro.jsx).
+   POST /api/checkout { source: "site" | "app" }
+     Makes a Razorpay order for Pro and records it (orders/{order id}). Signed
+     in (the app sends its Firebase ID token): the email is filled in from the
+     Google account, the purchase is tied to the account, and someone who
+     already owns Pro gets a 409 instead of paying twice. Answers what the
+     site needs to open Razorpay's checkout, and a `url` the app opens in the
+     browser: the site, which opens the checkout for that order.
 
-   Any failure here and the site and app fall back to Dodo's plain payment
-   link, so a broken backend never stops a sale. */
+   GET /api/checkout?order=order_…
+     The checkout for an order the app started (the site opens it).
+
+   POST /api/checkout/confirm { orderId, paymentId, signature }
+     Razorpay's checkout hands the page a payment id and a signature; this
+     checks them, makes sure the payment is captured, and answers the license
+     key (and emails it). The webhook does the same, in case the page closes. */
+
+const sellable = (deps) => Boolean(deps.pro.keyId && deps.env.RAZORPAY_KEY_SECRET)
+
+function requireSellable(deps) {
+  if (!sellable(deps)) throw new HttpError(503, 'checkout_unavailable', 'Checkout isn’t set up on the server.')
+}
+
+/** What the site passes to Razorpay's checkout. */
+const checkoutOptions = (order, deps) => ({
+  orderId: order.orderId,
+  keyId: deps.pro.keyId,
+  amount: order.amount,
+  currency: order.currency,
+  prefill: { email: order.prefillEmail ?? '', name: order.prefillName ?? '' },
+})
 
 export async function createCheckout(request, deps) {
-  if (!deps.productId || !deps.env.DODO_API_KEY) {
-    throw new HttpError(503, 'checkout_unavailable', 'Checkout isn’t set up on the server.')
-  }
+  requireSellable(deps)
   const { source } = await readJson(request)
   const user = await requestUser(request, deps)
 
   if (user) {
-    const owned = await resolvePro(user, deps.store)
+    const owned = await resolvePro(user, deps)
     if (owned.pro) return json(409, { error: 'already_pro', message: 'You already own mac3D Wallpaper Pro.', ...owned })
   }
 
-  const session = await deps.dodo.createCheckout({
-    product_cart: [{ product_id: deps.productId, quantity: 1 }],
-    ...(user?.email ? { customer: { email: user.email, ...(user.name ? { name: user.name } : {}) } } : {}),
-    return_url: `${new URL(request.url).origin}/`,
-    metadata: { source: source === 'app' ? 'app' : 'site', ...(user ? { uid: user.uid } : {}) },
+  const from = source === 'app' ? 'app' : 'site'
+  const receipt = `pro_${randomBytes(12).toString('base64url')}`
+  const created = await deps.razorpay.createOrder({
+    amount: deps.pro.amount,
+    currency: deps.pro.currency,
+    receipt,
+    notes: { product: 'mac3D Wallpaper Pro', source: from, ...(user ? { uid: user.uid } : {}) },
   })
-  if (!session.checkout_url) throw new HttpError(502, 'no_checkout_url', 'Dodo Payments didn’t return a checkout page.')
-  return json(200, { url: session.checkout_url, sessionId: session.session_id ?? null })
+  if (!created?.id) throw new HttpError(502, 'no_order', 'Razorpay didn’t make an order.')
+
+  const order = {
+    orderId: created.id,
+    status: 'created',
+    mode: deps.mode,
+    amount: deps.pro.amount,
+    currency: deps.pro.currency,
+    receipt,
+    source: from,
+    createdAt: deps.now().toISOString(),
+    ...(user ? { uid: user.uid } : {}),
+    ...(user?.email ? { prefillEmail: user.email } : {}),
+    ...(user?.name ? { prefillName: user.name } : {}),
+  }
+  await deps.store.createOrder(order.orderId, order)
+  const site = new URL(request.url).origin
+  return json(200, { ...checkoutOptions(order, deps), url: `${site}/?buy=${encodeURIComponent(order.orderId)}` })
+}
+
+export async function getCheckout(request, deps) {
+  requireSellable(deps)
+  const orderId = new URL(request.url).searchParams.get('order')
+  const order = orderId && /^order_\w+$/.test(orderId) ? await deps.store.getOrder(orderId) : null
+  if (!order || order.mode !== deps.mode) throw new HttpError(404, 'unknown_order', 'That checkout has expired. Start again.')
+  // once paid, the key only goes to the email and the signed-in app, not to whoever has the link
+  if (order.status !== 'created') return json(200, { status: order.status })
+  return json(200, { status: 'created', ...checkoutOptions(order, deps) })
+}
+
+export async function confirmCheckout(request, deps) {
+  requireSellable(deps)
+  const { orderId, paymentId, signature } = await readJson(request)
+  if (![orderId, paymentId, signature].every((v) => typeof v === 'string' && v.length < 100)) {
+    throw new HttpError(400, 'bad_request', 'Send orderId, paymentId and signature from Razorpay’s checkout.')
+  }
+  if (!paymentSignatureValid(orderId, paymentId, signature, deps.env.RAZORPAY_KEY_SECRET)) {
+    throw new HttpError(400, 'bad_signature', 'That payment couldn’t be verified.')
+  }
+  const order = await deps.store.getOrder(orderId)
+  if (!order || order.mode !== deps.mode) throw new HttpError(404, 'unknown_order', 'That order isn’t a mac3D Wallpaper Pro order.')
+
+  let payment = await deps.razorpay.fetchPayment(paymentId)
+  if (payment.order_id !== orderId) throw new HttpError(400, 'bad_payment', 'That payment is for another order.')
+  if (payment.status === 'authorized') payment = await capture(payment, deps)
+  if (payment.status !== 'captured') {
+    return json(200, { status: 'pending', email: order.prefillEmail ?? payment.email ?? null })
+  }
+
+  const paid = (await fulfil(orderId, payment, deps)) ?? order
+  if (paid.status !== 'paid') return json(200, { status: paid.status })
+  const emailed = await emailKey(paid, deps)
+  return json(200, {
+    status: 'paid',
+    licenseKey: paid.licenseKey,
+    email: paid.email ?? null,
+    emailed: emailed === 'sent',
+    macs: deps.pro.macs,
+  })
+}
+
+/** Captures an authorized payment (Razorpay auto-captures order payments, but
+    not always at once). Answers the payment as it is afterwards. */
+export async function capture(payment, deps) {
+  try {
+    return await deps.razorpay.capturePayment(payment.id, payment.amount, payment.currency)
+  } catch (error) {
+    console.warn(`[checkout] capture of ${payment.id} failed:`, error.message)
+    return deps.razorpay.fetchPayment(payment.id) // e.g. captured meanwhile by auto-capture
+  }
 }

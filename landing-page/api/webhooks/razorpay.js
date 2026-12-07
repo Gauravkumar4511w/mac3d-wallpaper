@@ -1,4 +1,4 @@
-// POST /api/webhooks/dodo — sales, refunds and disputes from Dodo Payments (server/webhook.js)
+// POST /api/webhooks/razorpay — payments, refunds and disputes from Razorpay (server/webhook.js)
 import { productionDeps } from '../../server/deps.js'
 import { route } from '../../server/http.js'
 import { receiveWebhook } from '../../server/webhook.js'

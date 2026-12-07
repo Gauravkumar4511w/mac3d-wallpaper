@@ -1,173 +1,117 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { capture } from './checkout.js'
 import { HttpError, json } from './http.js'
-import { hashKey } from './pro.js'
+import { emailKey, fulfil } from './orders.js'
+import { webhookSignatureValid } from './razorpay.js'
 
-/* POST /api/webhooks/dodo — Dodo Payments tells us about sales.
+/* POST /api/webhooks/razorpay — Razorpay tells us about payments.
 
-   Every event is verified (Standard Webhooks signature), applied once (by its
-   webhook-id) and recorded on the order, Firestore `orders/{payment_id}`:
+   Every event is verified (X-Razorpay-Signature), applied once (by its
+   x-razorpay-event-id) and recorded on our order, orders/{order id}. Events
+   for orders we didn't make (other things sold on the same Razorpay account)
+   are ignored.
 
-     payment.succeeded / failed / processing / cancelled   order status
-     entitlement_grant.* and license_key.created           the order's license key
-     refund.succeeded                                      full refund → "refunded"
-     dispute.*                                             a lost dispute → "chargeback",
-                                                           and the key is turned off
+     payment.authorized              captured, if Razorpay didn't do it itself
+     payment.captured, order.paid    the order is paid: its key is issued and emailed
+     payment.failed                  noted (the buyer can still retry in the checkout)
+     refund.created / processed      noted; a full refund makes the order "refunded"
+     payment.dispute.*               noted; a lost dispute makes it "chargeback"
 
-   Dodo turns keys off itself after a refund, but not after a lost dispute.
-   A non-2xx answer makes Dodo retry (8 tries over about a day). */
-
-const TOLERANCE_SECONDS = 5 * 60
-
-export class WebhookSignatureError extends Error {}
-
-/** Standard Webhooks: HMAC-SHA256 of "{id}.{timestamp}.{raw body}" with the
-    base64 secret after "whsec_"; the header holds space-separated "v1,<sig>". */
-export function verifyWebhook(rawBody, headers, secret, nowSeconds = Date.now() / 1000) {
-  const id = headers.get('webhook-id')
-  const timestamp = headers.get('webhook-timestamp')
-  const signatures = headers.get('webhook-signature')
-  if (!id || !timestamp || !signatures) throw new WebhookSignatureError('missing signature headers')
-  const sent = Number(timestamp)
-  if (!Number.isFinite(sent) || Math.abs(nowSeconds - sent) > TOLERANCE_SECONDS) {
-    throw new WebhookSignatureError('timestamp too old or too new')
-  }
-  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64')
-  const expected = createHmac('sha256', key).update(`${id}.${timestamp}.${rawBody}`).digest()
-  const valid = signatures.split(' ').some((part) => {
-    const [version, signature] = part.split(',')
-    if (version !== 'v1' || !signature) return false
-    const given = Buffer.from(signature, 'base64')
-    return given.length === expected.length && timingSafeEqual(given, expected)
-  })
-  if (!valid) throw new WebhookSignatureError('signature mismatch')
-  return JSON.parse(rawBody)
-}
+   A refunded or charged-back order's key stops working (license.js). Any
+   non-2xx answer makes Razorpay retry, for up to 24 hours, and then it turns
+   the webhook off. */
 
 export async function receiveWebhook(request, deps) {
-  const secret = deps.env.DODO_WEBHOOK_SECRET
+  const secret = deps.env.RAZORPAY_WEBHOOK_SECRET
   if (!secret) throw new HttpError(503, 'not_configured', 'The webhook secret isn’t set on the server.')
   const raw = await request.text()
-  let event
-  try {
-    event = verifyWebhook(raw, request.headers, secret, deps.now().getTime() / 1000)
-  } catch (error) {
-    console.warn('[webhook] rejected:', error.message)
+  if (!webhookSignatureValid(raw, request.headers.get('x-razorpay-signature'), secret)) {
+    console.warn('[webhook] rejected: bad signature')
     return json(401, { error: 'invalid_signature' })
   }
-  const id = request.headers.get('webhook-id')
+  let event
+  try {
+    event = JSON.parse(raw)
+  } catch {
+    return json(400, { error: 'bad_json' })
+  }
+  const id = request.headers.get('x-razorpay-event-id') || createHash('sha256').update(raw).digest('hex')
   const { store } = deps
   if (await store.eventSeen(id)) return json(200, { ok: true, duplicate: true })
   const result = await applyEvent(event, deps)
-  await store.markEvent(id, { type: event.type ?? null, result, at: deps.now().toISOString() })
-  console.log(`[webhook] ${event.type}: ${result}`)
+  await store.markEvent(id, { type: event.event ?? null, result, at: deps.now().toISOString() })
+  console.log(`[webhook] ${event.event}: ${result}`)
   return json(200, { ok: true, result })
 }
 
-const PAYMENT_STATUS = {
-  'payment.succeeded': 'paid',
-  'payment.failed': 'failed',
-  'payment.processing': 'processing',
-  'payment.cancelled': 'cancelled',
-}
-// Once an order ends up here, later (or late, out-of-order) payment events don't change it.
-const SETTLED = new Set(['paid', 'refunded', 'chargeback'])
-
 /** Applies one verified event; returns what it did, for the log. */
 export async function applyEvent(event, deps) {
-  const type = event?.type ?? ''
-  const data = event?.data ?? {}
-  if (type in PAYMENT_STATUS) return onPayment(PAYMENT_STATUS[type], data, deps)
-  if (type === 'license_key.created') return onKey(data, data, deps)
-  if (type.startsWith('entitlement_grant.')) return onGrant(type, data, deps)
-  if (type === 'refund.succeeded') return onRefund(data, deps)
-  if (type.startsWith('dispute.')) return onDispute(type, data, deps)
+  const type = event?.event ?? ''
+  const payment = event?.payload?.payment?.entity
+  if (!payment?.id) return 'ignored: no payment'
+  // some events (disputes) can come with order_id null: then find the order by its payment
+  const order = payment.order_id
+    ? await deps.store.getOrder(payment.order_id)
+    : (await deps.store.ordersByPayment(payment.id))[0]
+  if (!order || order.mode !== deps.mode) return 'ignored: not a Pro order'
+
+  if (type === 'payment.authorized') {
+    if (order.licenseKey) return 'ignored: already paid'
+    const after = await capture(payment, deps)
+    return after.status === 'captured' ? onPaid(after, deps) : `payment ${payment.id} ${after.status}`
+  }
+  if (type === 'payment.captured' || type === 'order.paid') return onPaid(payment, deps)
+  if (type === 'payment.failed') {
+    if (order.licenseKey) return 'ignored: already paid'
+    await deps.store.mergeOrder(order.orderId, {
+      lastFailure: {
+        paymentId: payment.id,
+        code: payment.error_code ?? null,
+        reason: payment.error_reason ?? payment.error_description ?? null,
+        at: deps.now().toISOString(),
+      },
+    })
+    return `payment ${payment.id} failed`
+  }
+  if (type.startsWith('refund.')) return onRefund(type, event.payload.refund?.entity ?? {}, payment, order, deps)
+  if (type.startsWith('payment.dispute.')) return onDispute(type, event.payload.dispute?.entity ?? {}, payment, order, deps)
   return 'ignored: not a Pro event'
 }
 
-async function onPayment(status, d, { store, productId, testMode, now }) {
-  if (!d.payment_id) return 'ignored: no payment_id'
-  if (Array.isArray(d.product_cart) && !d.product_cart.some((item) => item.product_id === productId)) {
-    return 'ignored: another product'
-  }
-  const order = await store.getOrder(d.payment_id)
-  const settled = order && SETTLED.has(order.status)
-  const email = d.customer?.email ?? order?.email ?? null
+async function onPaid(payment, deps) {
+  const order = await fulfil(payment.order_id, payment, deps)
+  if (order?.status !== 'paid') return `order ${payment.order_id} ${order?.status}`
+  // A failed email still answers 200: Razorpay turns a webhook off after a day of
+  // failures, and one broken mailbox mustn't stop sales being recorded. The
+  // order keeps `emailError`, and the next event for it (order.paid follows
+  // payment.captured) tries the email again.
+  const emailed = await emailKey(order, deps)
+  return `order ${order.orderId} paid, key ${emailed === 'sent' ? 'emailed' : `not emailed (${emailed})`}`
+}
+
+async function onRefund(type, refund, payment, order, deps) {
+  // a refund of another payment on the same order (e.g. a duplicate Razorpay refunded) doesn't touch Pro
+  if (order.paymentId && payment.id !== order.paymentId) return 'ignored: another payment'
+  const full = payment.amount_refunded >= payment.amount || payment.refund_status === 'full'
   const fields = {
-    paymentId: d.payment_id,
-    product: productId,
-    mode: testMode ? 'test' : 'live',
-    status: settled ? order.status : status,
-    amount: d.total_amount ?? order?.amount ?? null, // smallest currency unit (cents)
-    currency: d.currency ?? order?.currency ?? null,
-    email,
-    emailLower: email ? email.toLowerCase() : null,
-    name: d.customer?.name ?? order?.name ?? null,
-    customerId: d.customer?.customer_id ?? order?.customerId ?? null,
-    source: d.metadata?.source ?? order?.source ?? 'link',
-    createdAt: d.created_at ?? order?.createdAt ?? now().toISOString(),
+    lastRefund: {
+      id: refund.id ?? null,
+      amount: refund.amount ?? null,
+      status: type.slice('refund.'.length),
+      full,
+      at: deps.now().toISOString(),
+    },
   }
-  if (status === 'paid' && !order?.paidAt) fields.paidAt = now().toISOString()
-  if (d.metadata?.uid && !order?.uid) fields.uid = String(d.metadata.uid)
-  await store.mergeOrder(d.payment_id, fields)
-  return `order ${d.payment_id} ${fields.status}`
+  if (full && type === 'refund.processed') fields.status = 'refunded'
+  await deps.store.mergeOrder(order.orderId, fields)
+  return `refund ${fields.lastRefund.status} on ${order.orderId}${fields.status ? ': refunded' : ''}`
 }
 
-/** A license key for a payment (from license_key.created or an entitlement grant). */
-async function onKey(d, key, { store, productId }, extra = {}) {
-  if (!d.payment_id || !key?.key) return 'ignored: no key'
-  if (d.product_id && d.product_id !== productId) return 'ignored: another product'
-  await store.mergeOrder(d.payment_id, {
-    paymentId: d.payment_id,
-    licenseKey: key.key,
-    licenseKeyId: key.id ?? null,
-    licenseStatus: key.status ?? 'active',
-    ...extra,
-  })
-  await store.setLicense(hashKey(key.key), { paymentId: d.payment_id, licenseKeyId: key.id ?? null })
-  return `key for ${d.payment_id}`
-}
-
-async function onGrant(type, d, deps) {
-  if (d.integration_type && d.integration_type !== 'license_key') return 'ignored: not a license key grant'
-  if (type === 'entitlement_grant.revoked') {
-    if (!d.payment_id) return 'ignored: no payment_id'
-    await deps.store.mergeOrder(d.payment_id, {
-      paymentId: d.payment_id,
-      licenseStatus: 'revoked',
-      revocationReason: d.revocation_reason ?? null,
-    })
-    return `key revoked for ${d.payment_id}`
-  }
-  return onKey(d, d.license_key, deps, { grantId: d.id ?? null })
-}
-
-async function onRefund(d, { store, now }) {
-  const order = d.payment_id && (await store.getOrder(d.payment_id))
-  if (!order?.status) return 'ignored: unknown order'
-  const refund = { id: d.refund_id ?? null, amount: d.amount ?? null, partial: !!d.is_partial, at: now().toISOString() }
-  await store.mergeOrder(d.payment_id, { lastRefund: refund, ...(refund.partial ? {} : { status: 'refunded' }) })
-  return `${refund.partial ? 'partial refund' : 'refunded'} ${d.payment_id}`
-}
-
-async function onDispute(type, d, { store, dodo, now }) {
-  const order = d.payment_id && (await store.getOrder(d.payment_id))
-  if (!order?.status) return 'ignored: unknown order'
-  const outcome = type.slice('dispute.'.length)
-  const fields = { dispute: { id: d.dispute_id ?? null, status: outcome, at: now().toISOString() } }
-  if (outcome === 'lost' || outcome === 'accepted') {
-    fields.status = 'chargeback'
-    if (order.licenseKeyId) {
-      try {
-        await dodo.disableLicenseKey(order.licenseKeyId)
-        fields.licenseStatus = 'disabled'
-      } catch (error) {
-        console.error(`[webhook] couldn’t disable key ${order.licenseKeyId}:`, error.message)
-        fields.needsManualRevoke = true
-      }
-    } else {
-      fields.needsManualRevoke = true
-    }
-  }
-  await store.mergeOrder(d.payment_id, fields)
-  return `dispute ${outcome} on ${d.payment_id}`
+async function onDispute(type, dispute, payment, order, deps) {
+  if (order.paymentId && payment.id !== order.paymentId) return 'ignored: another payment'
+  const outcome = type.slice('payment.dispute.'.length)
+  const fields = { dispute: { id: dispute.id ?? null, status: outcome, at: deps.now().toISOString() } }
+  if (outcome === 'lost') fields.status = 'chargeback'
+  await deps.store.mergeOrder(order.orderId, fields)
+  return `dispute ${outcome} on ${order.orderId}`
 }

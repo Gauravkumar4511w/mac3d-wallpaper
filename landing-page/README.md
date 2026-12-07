@@ -6,7 +6,7 @@ npm run build      # the site → dist/ (Vercel builds api/ as Vercel Functions)
 npm run test:api   # the Pro backend (server/) against fakes
 ```
 
-The Pro backend (checkout sessions, the Dodo webhook, Pro on a Google account) is described in the main README, "Selling Pro". Its server settings go in Vercel's environment variables, or `.env.local` for `npm run dev`.
+The Pro backend (Razorpay checkout and webhook, license keys, Pro on a Google account) is described in the main README, "Selling Pro". Its server settings go in Vercel's environment variables, or `.env.local` for `npm run dev`.
 
 ---
 
