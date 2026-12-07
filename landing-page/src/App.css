@@ -1505,6 +1505,12 @@ h2 .dim {
 .currency-switch:hover {
   color: var(--ink);
 }
+.currency-soon {
+  margin: -6px auto 0;
+  font-size: 13.5px;
+  text-align: center;
+  color: var(--muted);
+}
 .buy-error {
   margin-top: -6px;
   font-size: 14px;

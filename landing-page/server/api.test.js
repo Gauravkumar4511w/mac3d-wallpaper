@@ -262,6 +262,20 @@ describe('₹ in India, $ elsewhere', () => {
     assert.equal(checkoutCurrency('toString', req('US'), PRO), 'USD')
     assert.equal(checkoutCurrency(undefined, req('IN'), { ...PRO, prices: { USD: PRO.prices.USD } }), 'USD')
   })
+  test('a "coming soon" currency makes no order; ₹ still sells', async () => {
+    deps.pro = { ...PRO, comingSoon: ['USD'] }
+    const usd = await call(createCheckout, 'POST', { body: { source: 'app', currency: 'USD' } })
+    assert.equal(usd.status, 409)
+    assert.equal(usd.body.error, 'coming_soon')
+    assert.match(usd.body.message, /India/)
+    const guessed = await call(createCheckout, 'POST', { body: { source: 'site' } }) // no choice, no Indian IP → $
+    assert.equal(guessed.status, 409)
+    assert.equal(deps.razorpay.calls.length, 0)
+    assert.equal(deps.store.orders.size, 0)
+    const inr = await call(createCheckout, 'POST', { body: { source: 'site', currency: 'INR' } })
+    assert.equal(inr.status, 200)
+    assert.equal(inr.body.currency, 'INR')
+  })
   test('a ₹ purchase gets its key and a ₹799 email', async () => {
     const orderId = await startCheckout({ currency: 'INR' })
     const payment = pay(orderId, { amount: 79900, currency: 'INR', method: 'upi', international: false })

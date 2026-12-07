@@ -60,6 +60,10 @@ export async function createCheckout(request, deps) {
 
   const from = source === 'app' ? 'app' : 'site'
   const currency = checkoutCurrency(requested, request, deps.pro)
+  if (deps.pro.comingSoon?.includes(currency)) {
+    // shown on the site and in the app, but Razorpay can't take these payments yet (pro.json)
+    throw new HttpError(409, 'coming_soon', 'Pro is on sale in India for now. Payments from other countries open soon.')
+  }
   const price = deps.pro.prices[currency]
   const receipt = `pro_${randomBytes(12).toString('base64url')}`
   const created = await deps.razorpay.createOrder({

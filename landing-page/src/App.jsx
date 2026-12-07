@@ -4,7 +4,7 @@ import { SCENES, loadWorld } from './scenes.jsx'
 import { LockClock } from './SceneView.jsx'
 import { WorldVideo, MacScreen, layerImage } from './WorldVideo.jsx'
 import { renderStillBlob } from './gl/runtime.js'
-import { PRO, PRO_ON_SALE, priceLabel } from './pro.js'
+import { PRO, PRO_ON_SALE, priceLabel, sellsIn } from './pro.js'
 import { BuyProButton, CurrencySwitch, ProThanks, useCurrency } from './Pro.jsx'
 import { LockScreen } from './LockScreen.jsx'
 import './App.css'
@@ -780,6 +780,7 @@ function Features({ scene }) {
 
 function Pricing() {
   const currency = useCurrency()
+  const selling = sellsIn(currency) // false for a currency that's only "coming soon" (pro.json)
   return (
     <section className="section" id="pricing">
       <div className="section-head center" data-reveal>
@@ -803,18 +804,18 @@ function Pricing() {
           <InstallNote />
         </article>
         <article className="plan pro soon">
-          <span className="ribbon">{PRO_ON_SALE ? 'Early access' : 'Coming soon'}</span>
+          <span className="ribbon">{selling ? 'Early access' : 'Coming soon'}</span>
           <h3>mac3D Wallpaper Pro</h3>
           <p className="price">
             {priceLabel(currency)}
-            <span>{PRO_ON_SALE ? 'one-time' : 'one-time, at launch'}</span>
+            <span>{selling ? 'one-time' : 'one-time, at launch'}</span>
           </p>
           <ul>
             <li>New worlds as they’re made</li>
             <li>Make your own from photos</li>
             <li>A different world on each display</li>
           </ul>
-          {PRO_ON_SALE ? (
+          {selling ? (
             <>
               <p className="plan-note">
                 Buy once at the launch price. Pro features arrive in app updates, and your license unlocks each one as
@@ -825,6 +826,16 @@ function Pricing() {
               <p className="req install-note">
                 Checkout by Razorpay · <a href="/refunds">14-day refunds</a> · <a href="/terms">Terms</a>
               </p>
+            </>
+          ) : PRO_ON_SALE ? (
+            <>
+              <p className="plan-note">
+                Pro is on sale in India for now. Payments from other countries open soon, at this price.
+              </p>
+              <span className="btn ghost wide" aria-disabled="true">
+                Coming soon in your country
+              </span>
+              <CurrencySwitch />
             </>
           ) : (
             <span className="btn ghost wide" aria-disabled="true">
