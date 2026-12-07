@@ -99,6 +99,7 @@ async function openCheckout(order) {
     currency: order.currency,
     name: 'mac3D Wallpaper',
     description: 'mac3D Wallpaper Pro · one-time purchase',
+    image: new URL('/apple-touch-icon.png', location.origin).href,
     // only what we know (an empty email would show as an empty, filled-in field)
     prefill: Object.fromEntries(Object.entries(order.prefill ?? {}).filter(([, value]) => value)),
     theme: { color: /^#[0-9a-f]{6}$/i.test(ink) ? ink : '#b8326c' },

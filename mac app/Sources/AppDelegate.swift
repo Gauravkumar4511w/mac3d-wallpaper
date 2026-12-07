@@ -2,7 +2,7 @@ import AppKit
 import ServiceManagement
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let settings = Settings.shared
     private var walls: [DesktopWallpaper] = []
     private var statusItem: NSStatusItem!
@@ -330,6 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appItem = NSMenuItem()
         let app = NSMenu()
         app.addItem(item("About mac3D Wallpaper", #selector(about)))
+        app.addItem(item("Buy mac3D Wallpaper Pro…", #selector(buyPro))) // hidden once Pro (validateMenuItem)
         app.addItem(.separator())
         app.addItem(item("Settings…", #selector(openSettings), key: ","))
         app.addItem(.separator())
@@ -365,6 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(disabled: "Now: \(now.name) · \(now.tag)")
         }
         menu.addItem(item("Open mac3D Wallpaper…", #selector(openSettings), key: ","))
+        if license.canBuy { menu.addItem(item("Buy mac3D Pro — \(license.price)…", #selector(buyPro))) }
         menu.addItem(.separator())
 
         let worldsItem = NSMenuItem(title: "Worlds", action: nil, keyEquivalent: "")
@@ -439,6 +441,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menu actions
 
     @objc private func openSettings() { mainWindow.show() }
+
+    /// Buy Pro from a menu: the Pro page, with the checkout over it.
+    @objc private func buyPro() {
+        mainWindow.show(page: .pro)
+        license.openCheckout()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(buyPro) {
+            menuItem.isHidden = !license.canBuy
+            return license.canBuy
+        }
+        return true
+    }
 
     @objc private func pickWorld(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
