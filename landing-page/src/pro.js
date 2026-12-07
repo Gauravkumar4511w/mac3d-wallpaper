@@ -1,26 +1,18 @@
 import pro from './pro.json'
 
-/* mac3D Wallpaper Pro: a one-time purchase through Dodo Payments, the merchant
-   of record (it takes the payment, handles sales tax and VAT, and emails the
-   buyer a license key). The site needs no server: the Buy button opens Dodo's
-   hosted checkout, and Dodo sends the buyer back here with their key. The Mac
-   app activates the key itself (mac app/Sources/License.swift).
+/* mac3D Wallpaper Pro: a one-time purchase, paid with Razorpay. Our server
+   (api/, server/) makes the Razorpay order, checks the payment, issues the
+   license key and emails it; the Mac app activates the key with our license
+   API (mac app/Sources/License.swift).
 
-   src/pro.json is shared with the Mac app (build.sh bundles it):
-     productId  the Dodo product ("pdt_…"). Empty = Pro isn't on sale yet.
-     testMode   true for a product made in Dodo's test mode.
-     price      shown on the site and in the app.
-     macs       how many Macs one key works on. Keep it equal to the product's
-                license key "Activations Limit" in Dodo. */
+   src/pro.json is shared with the server and the Mac app (build.sh bundles it):
+     keyId     the Razorpay key id ("rzp_test_…" or "rzp_live_…"; public, the
+               checkout needs it). Empty = Pro isn't on sale yet.
+     price     shown on the site and in the app.
+     amount    what Razorpay charges, in the currency's smallest unit (cents).
+     currency  ISO code, e.g. "USD".
+     macs      how many Macs one key works on at a time. */
 
 export const PRO = pro
-export const PRO_ON_SALE = Boolean(pro.productId)
-
-const CHECKOUT = pro.testMode ? 'https://test.checkout.dodopayments.com' : 'https://checkout.dodopayments.com'
-
-// Dodo's hosted checkout for the Pro product. After paying, the buyer comes
-// back to this page with ?payment_id=…&status=…&email=…&license_key=….
-export function checkoutUrl() {
-  const back = `${location.origin}/`
-  return `${CHECKOUT}/buy/${encodeURIComponent(pro.productId)}?quantity=1&redirect_url=${encodeURIComponent(back)}`
-}
+export const PRO_ON_SALE = Boolean(pro.keyId)
+export const PRO_TEST_MODE = pro.keyId.startsWith('rzp_test_')

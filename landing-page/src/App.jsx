@@ -821,7 +821,7 @@ function Pricing() {
               </p>
               <BuyProButton className="btn primary wide">Buy Pro — {PRO.price}</BuyProButton>
               <p className="req install-note">
-                Checkout by Dodo Payments · <a href="/refunds">14-day refunds</a> · <a href="/terms">Terms</a>
+                Checkout by Razorpay · <a href="/refunds">14-day refunds</a> · <a href="/terms">Terms</a>
               </p>
             </>
           ) : (
@@ -861,7 +861,7 @@ function Faq() {
         sign in with Google only if you want your settings (world, favourites, clock, parallax) synced between your
         Macs. Nothing else is stored, and you can sign out any time.
         {PRO_ON_SALE &&
-          ' If you buy Pro, we keep a record of the purchase (your email, license key and, if you were signed in, which Google account it belongs to) so it can be restored on your other Macs, and the app sends your license key and your Mac’s name to Dodo Payments, our payment provider, when you activate it and about once a day to check it.'}{' '}
+          ' If you buy Pro, Razorpay handles the payment, and we keep a record of the purchase (your email, license key and, if you were signed in, which Google account it belongs to) so it can be restored on your other Macs. The app sends your license key and your Mac’s name to mac3dwallpaper.com when you activate it, and checks the key about once a day.'}{' '}
         The details are in the <a href="/privacy">Privacy Policy</a>.
       </>,
       PRIVACY_ID,
@@ -871,7 +871,7 @@ function Faq() {
           [
             'I bought Pro. How do I activate it?',
             <>
-              Your license key is on the page you see after checkout and in the email from Dodo Payments. Open mac3D
+              Your license key is on the page you see after checkout and in the email we send you. Open mac3D
               Wallpaper, go to <b>Pro</b>, paste the key and click <b>Activate</b>. One license works on up to{' '}
               {PRO.macs} of your Macs; to move it to another Mac, click <b>Deactivate on this Mac</b> on the old one
               first.

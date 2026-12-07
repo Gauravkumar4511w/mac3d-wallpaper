@@ -9,9 +9,9 @@ import { HttpError } from './http.js'
 
    Collections written only here (the Admin SDK skips the security rules, and
    the rules give apps no access to them):
-     orders/{payment_id}      one per Pro purchase (see webhook.js, pro.js)
-     licenses/{sha256(key)}   license key → payment_id
-     webhookEvents/{id}       Dodo webhooks already applied */
+     orders/{razorpay order id}   one per Pro checkout (see orders.js)
+     licenses/{sha256(key)}       license key → order, and the Macs it's active on
+     webhookEvents/{id}           Razorpay webhooks already applied */
 
 let account
 function serviceAccount() {
@@ -24,28 +24,52 @@ function app() {
   return getApps()[0] ?? initializeApp({ credential: cert(serviceAccount()) })
 }
 
-/** Firestore paths can't contain "/"; Dodo ids never do, but don't trust input. */
+/** Firestore paths can't contain "/"; Razorpay ids never do, but don't trust input. */
 const safe = (id) => String(id).replaceAll('/', '_')
 
 export function firestoreStore() {
   const db = getFirestore(app())
-  const read = async (path) => {
-    const snap = await db.doc(path).get()
+  const order = (id) => db.doc(`orders/${safe(id)}`)
+  const license = (hash) => db.doc(`licenses/${safe(hash)}`)
+  const read = async (ref) => {
+    const snap = await ref.get()
     return snap.exists ? snap.data() : null
   }
+  const stamp = (fields) => ({ ...fields, updatedAt: new Date().toISOString() })
   const ordersWhere = async (field, value) =>
     (await db.collection('orders').where(field, '==', value).get()).docs.map((d) => d.data())
 
   return {
     eventSeen: async (id) => (await db.doc(`webhookEvents/${safe(id)}`).get()).exists,
     markEvent: (id, info) => db.doc(`webhookEvents/${safe(id)}`).set(info),
-    getOrder: (paymentId) => read(`orders/${safe(paymentId)}`),
-    mergeOrder: (paymentId, fields) =>
-      db.doc(`orders/${safe(paymentId)}`).set({ ...fields, updatedAt: new Date().toISOString() }, { merge: true }),
+    getOrder: (id) => read(order(id)),
+    createOrder: (id, fields) => order(id).create(stamp(fields)),
+    mergeOrder: (id, fields) => order(id).set(stamp(fields), { merge: true }),
+    /** In a transaction: change(order) → { fields, license?: [hash, doc] } or null for
+        no change. Answers the order as it is afterwards (null if there's none). */
+    updateOrder: (id, change) =>
+      db.runTransaction(async (t) => {
+        const snap = await t.get(order(id))
+        const current = snap.exists ? snap.data() : null
+        const update = change(current)
+        if (!update) return current
+        t.set(order(id), stamp(update.fields), { merge: true })
+        if (update.license) t.create(license(update.license[0]), update.license[1])
+        return { ...current, ...update.fields }
+      }),
     ordersByUid: (uid) => ordersWhere('uid', uid),
     ordersByEmail: (emailLower) => ordersWhere('emailLower', emailLower),
-    getLicense: (hash) => read(`licenses/${safe(hash)}`),
-    setLicense: (hash, fields) => db.doc(`licenses/${safe(hash)}`).set(fields, { merge: true }),
+    ordersByPayment: (paymentId) => ordersWhere('paymentId', paymentId),
+    getLicense: (hash) => read(license(hash)),
+    /** In a transaction: change(license) → the new license, or the same one for no change. */
+    updateLicense: (hash, change) =>
+      db.runTransaction(async (t) => {
+        const snap = await t.get(license(hash))
+        const current = snap.exists ? snap.data() : null
+        const next = change(current)
+        if (next && next !== current) t.set(license(hash), next)
+        return next
+      }),
   }
 }
 

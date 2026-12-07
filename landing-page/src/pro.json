@@ -1,6 +1,7 @@
 {
-  "productId": "",
-  "testMode": false,
+  "keyId": "",
   "price": "$9.99",
+  "amount": 999,
+  "currency": "USD",
   "macs": 3
 }

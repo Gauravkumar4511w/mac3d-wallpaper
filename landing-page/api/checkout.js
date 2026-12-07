@@ -1,6 +1,10 @@
-// POST /api/checkout — a Dodo checkout session for Pro (server/checkout.js)
-import { createCheckout } from '../server/checkout.js'
+// POST /api/checkout — a Razorpay order for Pro (server/checkout.js)
+// GET  /api/checkout?order=… — the checkout for an order the app started
+import { createCheckout, getCheckout } from '../server/checkout.js'
 import { productionDeps } from '../server/deps.js'
 import { route } from '../server/http.js'
 
-export default route({ POST: (request) => createCheckout(request, productionDeps()) })
+export default route({
+  GET: (request) => getCheckout(request, productionDeps()),
+  POST: (request) => createCheckout(request, productionDeps()),
+})

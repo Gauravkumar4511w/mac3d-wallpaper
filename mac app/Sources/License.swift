@@ -1,38 +1,29 @@
 import AppKit
 import SystemConfiguration
 
-/// mac3D Wallpaper Pro: a one-time purchase through Dodo Payments, which takes
-/// the payment and emails the buyer a license key. This Mac activates the key
-/// with Dodo's public license API (no secret key involved), remembers the
-/// activation, and checks it about once a day. Offline, Pro stays on.
+/// mac3D Wallpaper Pro: a one-time purchase, paid with Razorpay. The site's
+/// backend (landing-page/api, server/) makes the Razorpay order, issues the
+/// license key once the payment is captured and emails it. This Mac activates
+/// the key with that backend's license API (POST /api/license/activate, up to
+/// `macs` Macs per key), remembers the activation, and checks it about once a
+/// day. Offline, Pro stays on.
 ///
-/// With the site's backend (landing-page/api, server/): Buy asks it for a
-/// checkout tied to the Google account you're signed in with, and signing in
-/// restores Pro bought with that account or its email (GET /api/pro). A key
-/// activated while signed in is linked to the account (POST /api/pro), so your
-/// other Macs get it too. If the backend can't be reached, buying and keys
-/// still work, straight with Dodo.
+/// Buy asks the backend for a checkout tied to the Google account you're signed
+/// in with and opens it in the browser (the site, with Razorpay's checkout over
+/// it). Signing in restores Pro bought with that account or its email
+/// (GET /api/pro). A key activated while signed in is linked to the account
+/// (POST /api/pro), so your other Macs get it too.
 ///
-/// The product comes from `pro.json` (the landing page's `src/pro.json`,
-/// bundled by build.sh). With no product id in it, Pro isn't on sale and the
-/// Pro page says it's coming.
+/// The settings come from `pro.json` (the landing page's `src/pro.json`,
+/// bundled by build.sh). With no Razorpay key id in it, Pro isn't on sale and
+/// the Pro page says it's coming.
 struct ProConfig: Decodable {
-    let productId: String
-    let testMode: Bool
+    let keyId: String
     let price: String
     let macs: Int
 
-    var api: URL { URL(string: testMode ? "https://test.dodopayments.com" : "https://live.dodopayments.com")! }
-
-    /// Dodo's hosted checkout. Afterwards it sends the buyer to the site, which
-    /// shows their key and a link that opens this app with it.
-    var checkout: URL {
-        let host = testMode ? "https://test.checkout.dodopayments.com" : "https://checkout.dodopayments.com"
-        let id = productId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? productId
-        var url = URLComponents(string: "\(host)/buy/\(id)")!
-        url.queryItems = [.init(name: "quantity", value: "1"), .init(name: "redirect_url", value: "https://mac3dwallpaper.com/")]
-        return url.url!
-    }
+    /// Razorpay's test mode: activations made with it mean nothing to a live build, and vice versa.
+    var testMode: Bool { keyId.hasPrefix("rzp_test_") }
 
     /// The site and its API. MAC3D_SITE points the app at another one (e.g. http://localhost:5173).
     static let site = URL(string: ProcessInfo.processInfo.environment["MAC3D_SITE"] ?? "https://mac3dwallpaper.com")!
@@ -41,7 +32,7 @@ struct ProConfig: Decodable {
         let url = ProcessInfo.processInfo.environment["MAC3D_PRO_CONFIG"].map { URL(fileURLWithPath: $0) }
             ?? Bundle.main.url(forResource: "pro", withExtension: "json")
         guard let url, let data = try? Data(contentsOf: url),
-              let config = try? JSONDecoder().decode(ProConfig.self, from: data), !config.productId.isEmpty
+              let config = try? JSONDecoder().decode(ProConfig.self, from: data), !config.keyId.isEmpty
         else { return nil }
         return config
     }()
@@ -118,11 +109,10 @@ final class License: ObservableObject {
         self.timer = timer
     }
 
-    /// Opens checkout in the browser: a session from our backend (email filled
-    /// in, tied to your Google account), or Dodo's plain payment link if the
-    /// backend can't be reached.
+    /// Opens checkout in the browser: an order from our backend (email filled
+    /// in, tied to your Google account), on the site with Razorpay's checkout.
     func openCheckout() {
-        guard let config, !openingCheckout else { return }
+        guard config != nil, !openingCheckout else { return }
         openingCheckout = true
         error = nil
         notice = nil
@@ -140,10 +130,10 @@ final class License: ObservableObject {
                     throw LicenseError.http(status, body)
                 }
                 NSWorkspace.shared.open(url)
+                checkoutOpenedAt = Date()
             } catch {
-                NSWorkspace.shared.open(config.checkout)
+                self.error = "Couldn’t open checkout: \(Self.describeSite(error))"
             }
-            checkoutOpenedAt = Date()
         }
     }
 
@@ -186,7 +176,7 @@ final class License: ObservableObject {
     private func restore(from body: [String: Any], manual: Bool) {
         guard state == .free else { return }
         guard let key = body["licenseKey"] as? String, !key.isEmpty else {
-            // paid, but Dodo's key hasn't reached us yet (it takes a minute)
+            // paid, but the key isn't issued yet (the payment is still being captured)
             if manual { notice = "Your purchase is still being processed. Try again in a minute." }
             return
         }
@@ -222,18 +212,12 @@ final class License: ObservableObject {
         state = .activating
         Task {
             do {
-                let (status, body) = try await post(config, "licenses/activate", ["license_key": key, "name": Self.macName])
+                let (status, body) = try await post("activate", ["licenseKey": key, "name": Self.macName])
                 guard (200..<300).contains(status) else { throw LicenseError.http(status, body) }
                 guard let instance = body["id"] as? String else {
-                    throw LicenseError.message("Dodo Payments sent a reply this version doesn’t understand. Try again in a moment.")
+                    throw LicenseError.message("mac3dwallpaper.com sent a reply this version doesn’t understand. Try again in a moment.")
                 }
-                // The license API is shared by every Dodo seller: make sure the key is for this product.
-                let product = (body["product"] as? [String: Any])?["product_id"] as? String ?? body["product_id"] as? String
-                guard product == config.productId else {
-                    _ = try? await post(config, "licenses/deactivate", ["license_key": key, "license_key_instance_id": instance])
-                    throw LicenseError.message("That key is for a different product, not mac3D Wallpaper Pro.")
-                }
-                let email = (body["customer"] as? [String: Any])?["email"] as? String ?? ""
+                let email = body["email"] as? String ?? ""
                 let activation = Activation(key: key, instanceID: instance, email: email, activatedAt: Date(),
                                             checkedAt: Date(), testMode: config.testMode)
                 Self.save(activation)
@@ -243,28 +227,28 @@ final class License: ObservableObject {
             } catch {
                 state = .free
                 notice = nil
-                self.error = Self.describe(error, activating: true, macs: config.macs)
+                self.error = Self.describe(error)
             }
         }
     }
 
     /// Frees this Mac's activation, so the key can be used on another Mac.
     func deactivate() {
-        guard let config, case let .pro(activation) = state, !deactivating else { return }
+        guard config != nil, case let .pro(activation) = state, !deactivating else { return }
         deactivating = true
         error = nil
         Task {
             defer { deactivating = false }
             do {
-                let (status, body) = try await post(config, "licenses/deactivate", [
-                    "license_key": activation.key, "license_key_instance_id": activation.instanceID,
+                let (status, body) = try await post("deactivate", [
+                    "licenseKey": activation.key, "instanceId": activation.instanceID,
                 ])
-                // 403/404: Dodo no longer has this activation (or key), so there's nothing left to free.
-                guard (200..<300).contains(status) || status == 403 || status == 404 else { throw LicenseError.http(status, body) }
+                // 404: the server no longer has this activation, so there's nothing left to free.
+                guard (200..<300).contains(status) || status == 404 else { throw LicenseError.http(status, body) }
                 Self.save(nil)
                 state = .free
             } catch {
-                self.error = "Couldn’t deactivate: \(Self.describe(error, activating: false, macs: config.macs))"
+                self.error = "Couldn’t deactivate: \(Self.describe(error))"
             }
         }
     }
@@ -276,12 +260,12 @@ final class License: ObservableObject {
         Task { await validate() }
     }
 
-    /// Asks Dodo whether this activation is still good. Only a clear "no"
+    /// Asks our server whether this activation is still good. Only a clear "no"
     /// turns Pro off; offline, rate-limited or server trouble keeps it on.
     func validate() async {
-        guard let config, case let .pro(activation) = state else { return }
-        guard let reply = try? await post(config, "licenses/validate", [
-            "license_key": activation.key, "license_key_instance_id": activation.instanceID,
+        guard config != nil, case let .pro(activation) = state else { return }
+        guard let reply = try? await post("validate", [
+            "licenseKey": activation.key, "instanceId": activation.instanceID,
         ]) else { return }
         let (status, body) = reply
         // still the same activation? (it may have been deactivated meanwhile)
@@ -295,8 +279,6 @@ final class License: ObservableObject {
             } else {
                 revoke()
             }
-        } else if status == 404 {
-            revoke()
         }
     }
 
@@ -308,9 +290,9 @@ final class License: ObservableObject {
 
     // MARK: HTTP
 
-    /// Dodo's public license API.
-    private func post(_ config: ProConfig, _ path: String, _ body: [String: String]) async throws -> (Int, [String: Any]) {
-        try await send(config.api.appendingPathComponent(path), "POST", body, token: nil)
+    /// Our license API: POST /api/license/{activate,validate,deactivate}.
+    private func post(_ action: String, _ body: [String: String]) async throws -> (Int, [String: Any]) {
+        try await send(ProConfig.site.appendingPathComponent("api/license/\(action)"), "POST", body, token: nil)
     }
 
     private func send(_ url: URL, _ method: String, _ body: [String: Any]?, token: String?) async throws -> (Int, [String: Any]) {
@@ -338,33 +320,14 @@ final class License: ObservableObject {
         return "Couldn’t reach mac3dwallpaper.com. Try again in a moment."
     }
 
-    private static func describe(_ error: Error, activating: Bool, macs: Int) -> String {
-        switch error {
-        case let LicenseError.message(text):
-            return text
-        case let LicenseError.http(status, body):
-            switch (status, body["code"] as? String) {
-            case (_, "LICENSE_KEY_LIMIT_REACHED"?) where activating, (422, _) where activating:
-                return "This key is already active on \(macs) Macs. Deactivate it on one of them (mac3D Wallpaper → Pro), then try again."
-            case (_, "INACTIVE_LICENSE_KEY"?),
-                 (403, _) where activating:
-                return "This key isn’t active any more — it may have been refunded or disabled."
-            case (404, _) where activating:
-                return "That key wasn’t found. Check it matches the one in your email from Dodo Payments."
-            case (429, _):
-                return "Too many tries. Wait a minute, then try again."
-            default:
-                return "Dodo Payments had a problem (error \(status)). Try again in a moment."
-            }
-        default:
-            if let code = (error as? URLError)?.code, [URLError.Code.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains(code) {
-                return "You’re offline. Connect to the internet and try again."
-            }
-            return error.localizedDescription
-        }
+    /// License API errors: the server's own message (limit reached, refunded, unknown key…).
+    private static func describe(_ error: Error) -> String {
+        if case let LicenseError.message(text) = error { return text }
+        if case LicenseError.http(429, _) = error { return "Too many tries. Wait a minute, then try again." }
+        return describeSite(error)
     }
 
-    /// The name this Mac shows under the key in Dodo's customer portal.
+    /// The name this Mac is listed under on the key (so support can tell your Macs apart).
     private static var macName: String {
         (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? Host.current().localizedName ?? "Mac"
     }
@@ -396,7 +359,7 @@ final class License: ObservableObject {
 
     /// Shows a sample active license (not saved, nothing sent), for screenshots.
     func previewActive() {
-        state = .pro(Activation(key: "A1B2C3D4-E5F6-7890-ABCD-EF1234567890", instanceID: "lki_preview",
+        state = .pro(Activation(key: "M3D-7KQ2P-XW9DF-3MZ8R-TB4NH", instanceID: "ins_preview",
                                 email: "you@example.com", activatedAt: Date(), checkedAt: Date(),
                                 testMode: config?.testMode ?? false, linkedUID: account?.uid))
         error = nil

@@ -1,32 +1,59 @@
-// The API routes end to end, against an in-memory store and fake Dodo and
-// Firebase. Run: npm run test:api
+// The API routes end to end, against an in-memory store and fake Razorpay,
+// Firebase and mail. Run: npm run test:api
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { beforeEach, describe, test } from 'node:test'
-import { createCheckout } from './checkout.js'
+import { confirmCheckout, createCheckout, getCheckout } from './checkout.js'
 import { route } from './http.js'
-import { getPro, hashKey, linkKey } from './pro.js'
-import { receiveWebhook, verifyWebhook } from './webhook.js'
+import { activate, deactivate, validate } from './license.js'
+import { licenseEmail } from './mail.js'
+import { hashKey, newLicenseKey, normalizeKey } from './orders.js'
+import { getPro, linkKey } from './pro.js'
+import { receiveWebhook } from './webhook.js'
 
-const PRODUCT = 'pdt_pro'
-const SECRET = `whsec_${Buffer.from('a-test-signing-secret-32-bytes!!').toString('base64')}`
-const NOW = new Date('2026-12-01T12:00:00Z')
+const KEY_ID = 'rzp_test_abc123'
+const KEY_SECRET = 'test-key-secret'
+const WEBHOOK_SECRET = 'test-webhook-secret'
+const NOW = new Date('2026-12-07T12:00:00Z')
+const PRO = { keyId: KEY_ID, price: '$9.99', amount: 999, currency: 'USD', macs: 3 }
 
 function memoryStore() {
   const orders = new Map()
   const licenses = new Map()
   const events = new Map()
+  const copy = (v) => (v == null ? null : structuredClone(v))
   return {
     orders,
     licenses,
     eventSeen: async (id) => events.has(id),
     markEvent: async (id, info) => void events.set(id, info),
-    getOrder: async (id) => (orders.has(id) ? { ...orders.get(id) } : null),
-    mergeOrder: async (id, fields) => void orders.set(id, { ...orders.get(id), ...fields }),
-    ordersByUid: async (uid) => [...orders.values()].filter((o) => o.uid === uid),
-    ordersByEmail: async (email) => [...orders.values()].filter((o) => o.emailLower === email),
-    getLicense: async (hash) => licenses.get(hash) ?? null,
-    setLicense: async (hash, fields) => void licenses.set(hash, fields),
+    getOrder: async (id) => copy(orders.get(id)),
+    createOrder: async (id, fields) => {
+      if (orders.has(id)) throw new Error('exists')
+      orders.set(id, copy(fields))
+    },
+    mergeOrder: async (id, fields) => void orders.set(id, { ...orders.get(id), ...copy(fields) }),
+    updateOrder: async (id, change) => {
+      const current = copy(orders.get(id))
+      const update = change(current)
+      if (!update) return current
+      orders.set(id, { ...current, ...copy(update.fields) })
+      if (update.license) {
+        if (licenses.has(update.license[0])) throw new Error('license exists')
+        licenses.set(update.license[0], copy(update.license[1]))
+      }
+      return copy(orders.get(id))
+    },
+    ordersByUid: async (uid) => [...orders.values()].filter((o) => o.uid === uid).map(copy),
+    ordersByEmail: async (email) => [...orders.values()].filter((o) => o.emailLower === email).map(copy),
+    ordersByPayment: async (id) => [...orders.values()].filter((o) => o.paymentId === id).map(copy),
+    getLicense: async (hash) => copy(licenses.get(hash)),
+    updateLicense: async (hash, change) => {
+      const current = copy(licenses.get(hash))
+      const next = change(current)
+      if (next && next !== current) licenses.set(hash, copy(next))
+      return copy(next)
+    },
   }
 }
 
@@ -36,45 +63,52 @@ const USERS = {
   'token-unverified': { uid: 'uid-eve', email: 'ana@example.com', emailVerified: false, name: 'Eve' },
 }
 
+/** A fake Razorpay account: orders made, payments by id. */
+function fakeRazorpay() {
+  let n = 0
+  const rz = {
+    calls: [],
+    payments: new Map(),
+    createOrder: async (order) => {
+      rz.calls.push(['createOrder', order])
+      return { id: `order_${++n}`, entity: 'order', status: 'created', ...order }
+    },
+    fetchPayment: async (id) => {
+      rz.calls.push(['fetchPayment', id])
+      if (!rz.payments.has(id)) throw new Error('no such payment')
+      return { ...rz.payments.get(id) }
+    },
+    capturePayment: async (id) => {
+      rz.calls.push(['capturePayment', id])
+      const p = rz.payments.get(id)
+      if (p.status !== 'authorized') throw new Error('not authorized')
+      p.status = 'captured'
+      return { ...p }
+    },
+  }
+  return rz
+}
+
 let deps
-let dodoCalls
+let sent
 beforeEach(() => {
-  dodoCalls = []
+  sent = []
   deps = {
-    env: { DODO_API_KEY: 'dodo_test_x', DODO_WEBHOOK_SECRET: SECRET },
-    productId: PRODUCT,
-    testMode: true,
+    env: { RAZORPAY_KEY_SECRET: KEY_SECRET, RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET },
+    pro: PRO,
+    mode: 'test',
     now: () => NOW,
     store: memoryStore(),
+    razorpay: fakeRazorpay(),
+    mailer: { send: async (message) => void sent.push(message) },
     verifyToken: async (token) => {
       if (!USERS[token]) throw new Error('bad token')
       return USERS[token]
-    },
-    dodo: {
-      createCheckout: async (session) => {
-        dodoCalls.push(['createCheckout', session])
-        return { session_id: 'cks_1', checkout_url: 'https://test.checkout.dodopayments.com/session/cks_1' }
-      },
-      disableLicenseKey: async (id) => void dodoCalls.push(['disableLicenseKey', id]),
     },
   }
 })
 
 // ---- helpers ----
-
-function sign(body, { id = `msg_${Math.random()}`, timestamp = Math.floor(NOW / 1000), secret = SECRET } = {}) {
-  const key = Buffer.from(secret.slice('whsec_'.length), 'base64')
-  const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64')
-  return { 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': `v1,${signature}` }
-}
-
-async function webhook(type, data, opts) {
-  const body = JSON.stringify({ business_id: 'bus_1', type, timestamp: NOW.toISOString(), data })
-  const res = await route({ POST: (r) => receiveWebhook(r, deps) }).fetch(
-    new Request('https://mac3dwallpaper.com/api/webhooks/dodo', { method: 'POST', body, headers: sign(body, opts) }),
-  )
-  return { status: res.status, body: await res.json() }
-}
 
 async function call(handler, method, { token, body, url = 'https://mac3dwallpaper.com/api/x' } = {}) {
   const headers = token ? { authorization: `Bearer ${token}` } : {}
@@ -84,130 +118,365 @@ async function call(handler, method, { token, body, url = 'https://mac3dwallpape
   return { status: res.status, body: await res.json() }
 }
 
-const paid = (id, extra = {}) =>
-  webhook('payment.succeeded', {
-    payment_id: id,
-    total_amount: 999,
-    currency: 'USD',
-    product_cart: [{ product_id: PRODUCT, quantity: 1 }],
-    customer: { customer_id: 'cus_1', email: 'ana@example.com', name: 'Ana' },
-    metadata: {},
-    ...extra,
-  })
+const hmac = (message, secret) => createHmac('sha256', secret).update(message).digest('hex')
 
-const grant = (paymentId, key) =>
-  webhook('entitlement_grant.created', {
-    id: `grant_${paymentId}`,
-    payment_id: paymentId,
-    customer_id: 'cus_1',
-    status: 'Delivered',
-    integration_type: 'license_key',
-    license_key: { id: `lic_${paymentId}`, key, status: 'active' },
-  })
+/** Starts a checkout (as the site, or the app with a token) → the order id. */
+async function startCheckout({ token, source = 'site' } = {}) {
+  const res = await call(createCheckout, 'POST', { token, body: { source } })
+  assert.equal(res.status, 200, JSON.stringify(res.body))
+  return res.body.orderId
+}
 
-// ---- signatures ----
+/** Razorpay takes a payment for the order. */
+function pay(orderId, { id = `pay_${orderId}`, status = 'captured', email = 'ana@example.com', ...extra } = {}) {
+  const payment = { id, entity: 'payment', order_id: orderId, amount: 999, currency: 'USD', status, method: 'card', email, contact: '+15555550100', international: true, amount_refunded: 0, refund_status: null, notes: [], ...extra }
+  deps.razorpay.payments.set(id, payment)
+  return payment
+}
 
-describe('webhook signatures', () => {
-  const body = '{"type":"payment.succeeded"}'
-  const h = (o) => new Headers(sign(body, o))
+/** What the page sends after Razorpay's checkout succeeds. */
+const confirm = (orderId, paymentId, signature = hmac(`${orderId}|${paymentId}`, KEY_SECRET)) =>
+  call(confirmCheckout, 'POST', { body: { orderId, paymentId, signature } })
 
-  test('accepts a valid signature, also among several', () => {
-    assert.equal(verifyWebhook(body, h(), SECRET, NOW / 1000).type, 'payment.succeeded')
-    const headers = h()
-    headers.set('webhook-signature', `v1,AAAA ${headers.get('webhook-signature')}`)
-    assert.ok(verifyWebhook(body, headers, SECRET, NOW / 1000))
+let eventN = 0
+async function webhook(event, payload, { secret = WEBHOOK_SECRET, id = `evt_${++eventN}` } = {}) {
+  const body = JSON.stringify({ entity: 'event', account_id: 'acc_1', event, contains: Object.keys(payload), payload, created_at: NOW / 1000 })
+  const res = await route({ POST: (r) => receiveWebhook(r, deps) }).fetch(
+    new Request('https://mac3dwallpaper.com/api/webhooks/razorpay', {
+      method: 'POST',
+      body,
+      headers: { 'x-razorpay-signature': hmac(body, secret), 'x-razorpay-event-id': id },
+    }),
+  )
+  return { status: res.status, body: await res.json() }
+}
+const entity = (x) => ({ entity: x })
+
+/** A paid order, through the page → { orderId, key }. */
+async function buy(opts = {}) {
+  const orderId = await startCheckout(opts)
+  const payment = pay(orderId, opts.payment)
+  const res = await confirm(orderId, payment.id)
+  assert.equal(res.body.status, 'paid')
+  return { orderId, key: res.body.licenseKey, payment }
+}
+
+// ---- checkout ----
+
+describe('/api/checkout', () => {
+  test('a guest checkout from the site makes and records a Razorpay order', async () => {
+    const res = await call(createCheckout, 'POST', { body: { source: 'site' }, url: 'http://localhost:5173/api/checkout' })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body, {
+      orderId: 'order_1',
+      keyId: KEY_ID,
+      amount: 999,
+      currency: 'USD',
+      prefill: { email: '', name: '' },
+      url: 'http://localhost:5173/?buy=order_1',
+    })
+    const [, order] = deps.razorpay.calls[0]
+    assert.equal(order.amount, 999)
+    assert.equal(order.currency, 'USD')
+    assert.match(order.receipt, /^pro_[\w-]{16}$/)
+    assert.ok(order.receipt.length <= 40)
+    assert.deepEqual(order.notes, { product: 'mac3D Wallpaper Pro', source: 'site' })
+    assert.equal(deps.store.orders.get('order_1').status, 'created')
+    assert.equal(deps.store.orders.get('order_1').mode, 'test')
   })
-  test('rejects a wrong secret, a changed body, an old timestamp, missing headers', () => {
-    const other = `whsec_${Buffer.from('another-secret').toString('base64')}`
-    assert.throws(() => verifyWebhook(body, h({ secret: other }), SECRET, NOW / 1000))
-    assert.throws(() => verifyWebhook(body.replace('succeeded', 'failed'), h(), SECRET, NOW / 1000))
-    assert.throws(() => verifyWebhook(body, h({ timestamp: NOW / 1000 - 600 }), SECRET, NOW / 1000))
-    assert.throws(() => verifyWebhook(body, new Headers(), SECRET, NOW / 1000))
+  test('signed in from the app: email filled in, tied to the account', async () => {
+    const res = await call(createCheckout, 'POST', { token: 'token-bo', body: { source: 'app' } })
+    assert.deepEqual(res.body.prefill, { email: 'bo@example.com', name: 'Bo' })
+    assert.deepEqual(deps.razorpay.calls[0][1].notes, { product: 'mac3D Wallpaper Pro', source: 'app', uid: 'uid-bo' })
+    assert.equal(deps.store.orders.get('order_1').uid, 'uid-bo')
+    // the site opens the checkout for that order
+    const opened = await call(getCheckout, 'GET', { url: 'https://mac3dwallpaper.com/api/checkout?order=order_1' })
+    assert.equal(opened.body.status, 'created')
+    assert.equal(opened.body.orderId, 'order_1')
+    assert.equal(opened.body.prefill.email, 'bo@example.com')
   })
-  test('the route answers 401 to a bad signature and 503 without a secret', async () => {
-    const body = JSON.stringify({ type: 'payment.succeeded', data: {} })
-    const res = await route({ POST: (r) => receiveWebhook(r, deps) }).fetch(
-      new Request('https://x/api/webhooks/dodo', { method: 'POST', body, headers: sign(body + ' ') }),
-    )
-    assert.equal(res.status, 401)
+  test('a paid order’s link doesn’t give out the key', async () => {
+    const { orderId } = await buy()
+    const res = await call(getCheckout, 'GET', { url: `https://x/api/checkout?order=${orderId}` })
+    assert.deepEqual(res.body, { status: 'paid' })
+    assert.equal((await call(getCheckout, 'GET', { url: 'https://x/api/checkout?order=order_nope' })).status, 404)
+    assert.equal((await call(getCheckout, 'GET', { url: 'https://x/api/checkout?order=../x' })).status, 404)
+  })
+  test('someone who already owns Pro isn’t charged twice', async () => {
+    const { key } = await buy({ token: 'token-bo', source: 'app' })
+    const res = await call(createCheckout, 'POST', { token: 'token-bo', body: { source: 'app' } })
+    assert.equal(res.status, 409)
+    assert.equal(res.body.error, 'already_pro')
+    assert.equal(res.body.licenseKey, key)
+    assert.equal(deps.razorpay.calls.filter(([c]) => c === 'createOrder').length, 1)
+  })
+  test('401 for a bad token, 503 when not set up, 405 for PUT', async () => {
+    assert.equal((await call(createCheckout, 'POST', { token: 'forged' })).status, 401)
     deps.env = {}
-    assert.equal((await webhook('payment.succeeded', {})).status, 503)
+    assert.equal((await call(createCheckout, 'POST')).status, 503)
+    deps.env = { RAZORPAY_KEY_SECRET: KEY_SECRET }
+    deps.pro = { ...PRO, keyId: '' }
+    assert.equal((await call(createCheckout, 'POST')).status, 503)
+    const res = await route({ POST: () => {} }).fetch(new Request('https://x/api/checkout', { method: 'PUT' }))
+    assert.equal(res.status, 405)
+  })
+  test('a Razorpay failure becomes a clean 500', async () => {
+    deps.razorpay.createOrder = async () => {
+      throw new Error('boom')
+    }
+    const original = console.error
+    console.error = () => {}
+    try {
+      const res = await call(createCheckout, 'POST', { body: {} })
+      assert.equal(res.status, 500)
+      assert.equal(res.body.error, 'server_error')
+    } finally {
+      console.error = original
+    }
   })
 })
 
-// ---- orders from webhooks ----
+describe('/api/checkout/confirm', () => {
+  test('a verified, captured payment gets its key, on the page and by email', async () => {
+    const orderId = await startCheckout()
+    pay(orderId, { email: 'Ana@Example.com' })
+    const res = await confirm(orderId, `pay_${orderId}`)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.status, 'paid')
+    assert.match(res.body.licenseKey, /^M3D(-[0-9A-HJKMNP-TV-Z]{5}){4}$/)
+    assert.equal(res.body.email, 'Ana@Example.com')
+    assert.equal(res.body.emailed, true)
+    assert.equal(res.body.macs, 3)
+    const order = deps.store.orders.get(orderId)
+    assert.equal(order.status, 'paid')
+    assert.equal(order.paymentId, `pay_${orderId}`)
+    assert.equal(order.emailLower, 'ana@example.com')
+    assert.equal(order.paidAt, NOW.toISOString())
+    assert.deepEqual(deps.store.licenses.get(hashKey(res.body.licenseKey)), { orderId, activations: {} })
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].to, 'Ana@Example.com')
+    assert.ok(sent[0].text.includes(res.body.licenseKey))
+  })
+  test('a forged or mismatched signature is refused, and nothing is issued', async () => {
+    const orderId = await startCheckout()
+    pay(orderId)
+    assert.equal((await confirm(orderId, `pay_${orderId}`, 'ab'.repeat(32))).status, 400)
+    assert.equal((await confirm(orderId, `pay_${orderId}`, hmac(`${orderId}|pay_other`, KEY_SECRET))).status, 400)
+    assert.equal((await confirm(orderId, `pay_${orderId}`, 'not-hex')).status, 400)
+    assert.equal((await call(confirmCheckout, 'POST', { body: { orderId } })).status, 400)
+    assert.equal(deps.store.orders.get(orderId).status, 'created')
+    assert.equal(deps.store.licenses.size, 0)
+  })
+  test('a payment for another order, or an order we didn’t make, is refused', async () => {
+    const orderId = await startCheckout()
+    const other = pay('order_elsewhere', { id: 'pay_x' })
+    assert.equal((await confirm(orderId, other.id, hmac(`${orderId}|${other.id}`, KEY_SECRET))).status, 400)
+    assert.equal((await confirm('order_elsewhere', other.id)).status, 404)
+  })
+  test('an authorized payment is captured; one still pending says so', async () => {
+    const orderId = await startCheckout()
+    pay(orderId, { status: 'authorized' })
+    const res = await confirm(orderId, `pay_${orderId}`)
+    assert.equal(res.body.status, 'paid')
+    assert.ok(deps.razorpay.calls.some(([c]) => c === 'capturePayment'))
 
-describe('webhooks record orders', () => {
-  test('a paid order with its key, in either order of arrival', async () => {
-    await paid('pay_1')
-    await grant('pay_1', 'KEY-ONE')
-    await grant('pay_2', 'KEY-TWO') // key first…
-    await paid('pay_2') // …then the payment
-    for (const [id, key] of [['pay_1', 'KEY-ONE'], ['pay_2', 'KEY-TWO']]) {
-      const o = deps.store.orders.get(id)
-      assert.equal(o.status, 'paid')
-      assert.equal(o.licenseKey, key)
-      assert.equal(o.amount, 999)
-      assert.equal(o.emailLower, 'ana@example.com')
-      assert.equal(o.mode, 'test')
-      assert.deepEqual(deps.store.licenses.get(hashKey(key)), { paymentId: id, licenseKeyId: `lic_${id}` })
+    const later = await startCheckout()
+    pay(later, { status: 'authorized' })
+    deps.razorpay.capturePayment = async () => {
+      throw new Error('try later')
+    }
+    const original = console.warn
+    console.warn = () => {}
+    try {
+      const pending = await confirm(later, `pay_${later}`)
+      assert.equal(pending.body.status, 'pending')
+      assert.equal(pending.body.licenseKey, undefined)
+    } finally {
+      console.warn = original
     }
   })
-  test('legacy license_key.created works too, and other products are ignored', async () => {
-    await paid('pay_3')
-    await webhook('license_key.created', { id: 'lic_3', key: 'KEY-3', payment_id: 'pay_3', product_id: PRODUCT })
-    assert.equal(deps.store.orders.get('pay_3').licenseKey, 'KEY-3')
-    const other = await paid('pay_x', { product_cart: [{ product_id: 'pdt_other', quantity: 1 }] })
-    assert.match(other.body.result, /another product/)
-    assert.equal(deps.store.orders.has('pay_x'), false)
+  test('confirming twice gives the same key and sends one email', async () => {
+    const { orderId, key, payment } = await buy()
+    const again = await confirm(orderId, payment.id)
+    assert.equal(again.body.licenseKey, key)
+    assert.equal(sent.length, 1)
+    assert.equal(deps.store.licenses.size, 1)
   })
-  test('the same webhook twice is applied once', async () => {
-    const first = await paid('pay_4', {}, {})
-    assert.equal(first.status, 200)
-    const body = JSON.stringify({ type: 'refund.succeeded', data: { payment_id: 'pay_4', is_partial: false } })
-    const headers = sign(body, { id: 'msg_same' })
-    const send = () =>
-      route({ POST: (r) => receiveWebhook(r, deps) }).fetch(
-        new Request('https://x/api/webhooks/dodo', { method: 'POST', body, headers }),
-      )
-    assert.equal((await (await send()).json()).duplicate, undefined)
-    assert.equal((await (await send()).json()).duplicate, true)
+  test('without SMTP settings the key still comes back, not emailed', async () => {
+    deps.mailer = null
+    const orderId = await startCheckout()
+    pay(orderId)
+    const res = await confirm(orderId, `pay_${orderId}`)
+    assert.equal(res.body.status, 'paid')
+    assert.equal(res.body.emailed, false)
   })
-  test('late or repeated payment events never undo a payment or a refund', async () => {
-    await paid('pay_5')
-    await webhook('payment.failed', { payment_id: 'pay_5', product_cart: [{ product_id: PRODUCT }] })
-    assert.equal(deps.store.orders.get('pay_5').status, 'paid')
-    await webhook('refund.succeeded', { payment_id: 'pay_5', refund_id: 'ref_1', is_partial: false, amount: 999 })
-    await paid('pay_5')
-    assert.equal(deps.store.orders.get('pay_5').status, 'refunded')
-  })
-  test('a partial refund keeps Pro; a full refund ends it', async () => {
-    await paid('pay_6')
-    await webhook('refund.succeeded', { payment_id: 'pay_6', is_partial: true, amount: 500 })
-    assert.equal(deps.store.orders.get('pay_6').status, 'paid')
-    assert.equal(deps.store.orders.get('pay_6').lastRefund.partial, true)
-    await webhook('refund.succeeded', { payment_id: 'pay_6', is_partial: false })
-    assert.equal(deps.store.orders.get('pay_6').status, 'refunded')
-  })
-  test('a lost dispute turns the key off at Dodo', async () => {
-    await paid('pay_7')
-    await grant('pay_7', 'KEY-7')
-    await webhook('dispute.opened', { payment_id: 'pay_7', dispute_id: 'dis_1' })
-    assert.equal(deps.store.orders.get('pay_7').status, 'paid')
-    await webhook('dispute.lost', { payment_id: 'pay_7', dispute_id: 'dis_1' })
-    const o = deps.store.orders.get('pay_7')
-    assert.equal(o.status, 'chargeback')
-    assert.equal(o.licenseStatus, 'disabled')
-    assert.deepEqual(dodoCalls, [['disableLicenseKey', 'lic_pay_7']])
-  })
-  test('if Dodo refuses to turn the key off, the order is flagged', async () => {
-    deps.dodo.disableLicenseKey = async () => {
-      throw new Error('nope')
+  test('a failing mail server doesn’t lose the key, and the email is retried later', async () => {
+    const original = console.error
+    console.error = () => {}
+    try {
+      deps.mailer = {
+        send: async () => {
+          throw new Error('535 auth failed')
+        },
+      }
+      const orderId = await startCheckout()
+      const payment = pay(orderId)
+      const res = await confirm(orderId, payment.id)
+      assert.equal(res.body.status, 'paid')
+      assert.equal(res.body.emailed, false)
+      assert.equal(deps.store.orders.get(orderId).emailError, '535 auth failed')
+      deps.mailer = { send: async (m) => void sent.push(m) }
+      await webhook('order.paid', { payment: entity(payment), order: entity({ id: orderId }) })
+      assert.equal(sent.length, 1)
+      assert.equal(sent[0].text.includes(res.body.licenseKey), true)
+    } finally {
+      console.error = original
     }
-    await paid('pay_8')
-    await grant('pay_8', 'KEY-8')
-    await webhook('dispute.lost', { payment_id: 'pay_8' })
-    assert.equal(deps.store.orders.get('pay_8').needsManualRevoke, true)
+  })
+})
+
+// ---- webhooks ----
+
+describe('the Razorpay webhook', () => {
+  test('checks the signature (401) and needs its secret (503)', async () => {
+    assert.equal((await webhook('payment.captured', {}, { secret: 'wrong' })).status, 401)
+    deps.env = { RAZORPAY_KEY_SECRET: KEY_SECRET }
+    assert.equal((await webhook('payment.captured', {})).status, 503)
+  })
+  test('a captured payment issues and emails the key, even if the page never confirmed', async () => {
+    const orderId = await startCheckout({ token: 'token-bo', source: 'app' })
+    const payment = pay(orderId, { email: 'bo@example.com' })
+    const res = await webhook('payment.captured', { payment: entity(payment) })
+    assert.equal(res.status, 200)
+    assert.match(res.body.result, /paid, key emailed/)
+    const order = deps.store.orders.get(orderId)
+    assert.equal(order.status, 'paid')
+    assert.equal(sent.length, 1)
+    // then the app picks it up from the account
+    const pro = await call(getPro, 'GET', { token: 'token-bo' })
+    assert.equal(pro.body.licenseKey, order.licenseKey)
+    // and the page, confirming late, gets the same key, with no second email
+    assert.equal((await confirm(orderId, payment.id)).body.licenseKey, order.licenseKey)
+    await webhook('order.paid', { payment: entity(payment), order: entity({ id: orderId }) })
+    assert.equal(sent.length, 1)
+  })
+  test('an authorized payment is captured from the webhook', async () => {
+    const orderId = await startCheckout()
+    const payment = pay(orderId, { status: 'authorized' })
+    const res = await webhook('payment.authorized', { payment: entity(payment) })
+    assert.match(res.body.result, /paid/)
+    assert.equal(deps.store.orders.get(orderId).status, 'paid')
+  })
+  test('the same event twice is applied once', async () => {
+    const orderId = await startCheckout()
+    const payment = pay(orderId)
+    await webhook('payment.captured', { payment: entity(payment) }, { id: 'evt_same' })
+    const again = await webhook('payment.captured', { payment: entity(payment) }, { id: 'evt_same' })
+    assert.equal(again.body.duplicate, true)
+  })
+  test('payments for orders we didn’t make are ignored', async () => {
+    const payment = pay('order_shop', { id: 'pay_shop' })
+    const res = await webhook('payment.captured', { payment: entity(payment) })
+    assert.match(res.body.result, /not a Pro order/)
+    assert.equal(deps.store.orders.size, 0)
+  })
+  test('a failed attempt is noted, and doesn’t stop a retry from paying', async () => {
+    const orderId = await startCheckout()
+    const failed = pay(orderId, { id: 'pay_f', status: 'failed', error_code: 'BAD_REQUEST_ERROR', error_reason: 'payment_failed' })
+    await webhook('payment.failed', { payment: entity(failed) })
+    assert.equal(deps.store.orders.get(orderId).lastFailure.reason, 'payment_failed')
+    assert.equal(deps.store.orders.get(orderId).status, 'created')
+    const ok = pay(orderId, { id: 'pay_ok' })
+    await webhook('payment.captured', { payment: entity(ok) })
+    assert.equal(deps.store.orders.get(orderId).status, 'paid')
+    await webhook('payment.failed', { payment: entity(failed) }) // late
+    assert.equal(deps.store.orders.get(orderId).status, 'paid')
+  })
+  test('a full refund ends Pro; a partial one or another payment’s refund doesn’t', async () => {
+    const { orderId, key, payment } = await buy()
+    const refund = (p, amount, type = 'refund.processed') =>
+      webhook(type, { refund: entity({ id: `rfnd_${amount}`, payment_id: p.id, amount }), payment: entity(p) })
+    await refund({ ...payment, amount_refunded: 500, refund_status: 'partial' }, 500)
+    assert.equal(deps.store.orders.get(orderId).status, 'paid')
+    await refund({ ...payment, id: 'pay_dupe', amount_refunded: 999, refund_status: 'full' }, 999)
+    assert.equal(deps.store.orders.get(orderId).status, 'paid')
+    await refund({ ...payment, amount_refunded: 999, refund_status: 'full' }, 999, 'refund.created')
+    assert.equal(deps.store.orders.get(orderId).status, 'paid') // until it's processed
+    await refund({ ...payment, amount_refunded: 999, refund_status: 'full' }, 999)
+    assert.equal(deps.store.orders.get(orderId).status, 'refunded')
+    // a late capture event doesn't bring it back
+    await webhook('payment.captured', { payment: entity(payment) })
+    assert.equal(deps.store.orders.get(orderId).status, 'refunded')
+    const v = await call(validate, 'POST', { body: { licenseKey: key, instanceId: 'ins_x' } })
+    assert.deepEqual(v.body, { valid: false, reason: 'inactive_key' })
+  })
+  test('a lost dispute ends Pro; a won one doesn’t', async () => {
+    const first = await buy()
+    const dispute = (type, p) => webhook(type, { dispute: entity({ id: 'disp_1', payment_id: p.id }), payment: entity(p) })
+    await dispute('payment.dispute.created', first.payment)
+    await dispute('payment.dispute.won', first.payment)
+    assert.equal(deps.store.orders.get(first.orderId).status, 'paid')
+    const second = await buy()
+    await dispute('payment.dispute.lost', second.payment)
+    assert.equal(deps.store.orders.get(second.orderId).status, 'chargeback')
+    assert.equal(deps.store.orders.get(second.orderId).dispute.status, 'lost')
+    // a dispute event without the order id still finds the order
+    const third = await buy()
+    await dispute('payment.dispute.lost', { ...third.payment, order_id: null })
+    assert.equal(deps.store.orders.get(third.orderId).status, 'chargeback')
+  })
+})
+
+// ---- the license API ----
+
+describe('/api/license', () => {
+  const activateOn = (licenseKey, name) => call(activate, 'POST', { body: { licenseKey, name } })
+
+  test('a key works on up to 3 Macs, and moves after deactivating one', async () => {
+    const { key } = await buy()
+    const ids = []
+    for (const name of ['Studio', 'Air', 'Mini']) {
+      const res = await activateOn(key, name)
+      assert.equal(res.status, 200)
+      assert.match(res.body.id, /^ins_/)
+      assert.equal(res.body.email, 'ana@example.com')
+      ids.push(res.body.id)
+    }
+    const fourth = await activateOn(key, 'Pro')
+    assert.equal(fourth.status, 422)
+    assert.equal(fourth.body.error, 'limit_reached')
+    assert.equal((await call(deactivate, 'POST', { body: { licenseKey: key, instanceId: ids[0] } })).status, 200)
+    assert.equal((await activateOn(key, 'Pro')).status, 200)
+    assert.equal((await call(deactivate, 'POST', { body: { licenseKey: key, instanceId: ids[0] } })).status, 404)
+  })
+  test('keys match ignoring case and spaces', async () => {
+    const { key } = await buy()
+    assert.equal((await activateOn(`  ${key.toLowerCase().replaceAll('-', ' - ')} `, 'Air')).status, 200)
+    assert.equal(normalizeKey(' m3d-abcde '), 'M3D-ABCDE')
+  })
+  test('validate: good while paid and active on this Mac', async () => {
+    const { key } = await buy()
+    const { body } = await activateOn(key, 'Air')
+    const check = (instanceId) => call(validate, 'POST', { body: { licenseKey: key, instanceId } })
+    assert.deepEqual((await check(body.id)).body, { valid: true })
+    assert.deepEqual((await check('ins_other')).body, { valid: false, reason: 'deactivated' })
+    const unknown = await call(validate, 'POST', { body: { licenseKey: newLicenseKey(), instanceId: body.id } })
+    assert.deepEqual(unknown.body, { valid: false, reason: 'unknown_key' })
+  })
+  test('unknown, unpaid and missing keys are refused', async () => {
+    assert.equal((await activateOn(newLicenseKey(), 'Air')).status, 404)
+    assert.equal((await activateOn('', 'Air')).status, 400)
+    assert.equal((await call(validate, 'POST', { body: { licenseKey: 'K' } })).status, 400)
+  })
+  test('test-mode keys stop working once the site sells in live mode', async () => {
+    const { key } = await buy()
+    deps.mode = 'live'
+    assert.equal((await activateOn(key, 'Air')).status, 404)
+  })
+  test('generated keys look right and differ', () => {
+    const keys = new Set(Array.from({ length: 200 }, newLicenseKey))
+    assert.equal(keys.size, 200)
+    for (const k of keys) assert.match(k, /^M3D(-[0-9A-HJKMNP-TV-Z]{5}){4}$/)
   })
 })
 
@@ -228,97 +497,58 @@ describe('/api/pro', () => {
     assert.equal(res.body.error, 'not_configured')
   })
   test('a purchase started while signed in belongs to that account', async () => {
-    await paid('pay_10', { customer: { email: 'someone-else@example.com' }, metadata: { uid: 'uid-bo', source: 'app' } })
-    await grant('pay_10', 'KEY-10')
+    const { orderId, key } = await buy({ token: 'token-bo', source: 'app', payment: { email: 'someone-else@example.com' } })
     const res = await call(getPro, 'GET', { token: 'token-bo' })
     assert.deepEqual(res.body, {
       pro: true,
-      licenseKey: 'KEY-10',
+      licenseKey: key,
       email: 'someone-else@example.com',
-      paymentId: 'pay_10',
+      orderId,
       purchasedAt: NOW.toISOString(),
     })
     assert.equal((await call(getPro, 'GET', { token: 'token-ana' })).body.pro, false)
   })
   test('a purchase with the account’s verified email is found and linked', async () => {
-    await paid('pay_11') // ana@example.com, no uid
-    await grant('pay_11', 'KEY-11')
+    const { orderId, key } = await buy() // ana@example.com, no uid
     assert.equal((await call(getPro, 'GET', { token: 'token-unverified' })).body.pro, false)
     const res = await call(getPro, 'GET', { token: 'token-ana' }) // Ana@Example.com, verified
-    assert.equal(res.body.licenseKey, 'KEY-11')
-    assert.equal(deps.store.orders.get('pay_11').uid, 'uid-ana')
+    assert.equal(res.body.licenseKey, key)
+    assert.equal(deps.store.orders.get(orderId).uid, 'uid-ana')
   })
-  test('refunded purchases don’t count', async () => {
-    await paid('pay_12', { metadata: { uid: 'uid-ana' } })
-    await webhook('refund.succeeded', { payment_id: 'pay_12', is_partial: false })
+  test('refunded purchases and unpaid checkouts don’t count', async () => {
+    const { payment } = await buy({ token: 'token-ana' })
+    await webhook('refund.processed', { refund: entity({ id: 'rfnd_1', payment_id: payment.id, amount: 999 }), payment: entity({ ...payment, amount_refunded: 999, refund_status: 'full' }) })
+    await startCheckout({ token: 'token-ana' })
     assert.equal((await call(getPro, 'GET', { token: 'token-ana' })).body.pro, false)
   })
   test('activating a key while signed in links it; not twice to different accounts', async () => {
-    await paid('pay_13', { customer: { email: 'gift@example.com' } })
-    await grant('pay_13', 'KEY-13')
-    const linked = await call(linkKey, 'POST', { token: 'token-bo', body: { licenseKey: ' KEY-13 ' } })
+    const { orderId, key } = await buy({ payment: { email: 'gift@example.com' } })
+    const linked = await call(linkKey, 'POST', { token: 'token-bo', body: { licenseKey: ` ${key} ` } })
     assert.equal(linked.status, 200)
-    assert.equal(deps.store.orders.get('pay_13').uid, 'uid-bo')
-    assert.equal((await call(getPro, 'GET', { token: 'token-bo' })).body.licenseKey, 'KEY-13')
-    const again = await call(linkKey, 'POST', { token: 'token-ana', body: { licenseKey: 'KEY-13' } })
+    assert.equal(deps.store.orders.get(orderId).uid, 'uid-bo')
+    assert.equal((await call(getPro, 'GET', { token: 'token-bo' })).body.licenseKey, key)
+    const again = await call(linkKey, 'POST', { token: 'token-ana', body: { licenseKey: key } })
     assert.equal(again.status, 409)
     assert.equal((await call(linkKey, 'POST', { token: 'token-ana', body: { licenseKey: 'NOPE' } })).status, 404)
     assert.equal((await call(linkKey, 'POST', { token: 'token-ana', body: {} })).status, 400)
   })
 })
 
-// ---- checkout ----
+// ---- the email ----
 
-describe('/api/checkout', () => {
-  test('a guest checkout from the site', async () => {
-    const res = await call(createCheckout, 'POST', { body: { source: 'site' }, url: 'http://localhost:5173/api/checkout' })
-    assert.equal(res.status, 200)
-    assert.equal(res.body.url, 'https://test.checkout.dodopayments.com/session/cks_1')
-    assert.deepEqual(dodoCalls[0][1], {
-      product_cart: [{ product_id: PRODUCT, quantity: 1 }],
-      return_url: 'http://localhost:5173/',
-      metadata: { source: 'site' },
-    })
+test('the license email has the key, the activation link and escapes what it shows', () => {
+  const mail = licenseEmail({
+    order: { orderId: 'order_<1>', licenseKey: 'M3D-AAAAA-BBBBB-CCCCC-DDDDD', email: 'a@example.com' },
+    macs: 3,
+    price: '$9.99',
   })
-  test('signed in from the app: email filled in, tied to the account', async () => {
-    const res = await call(createCheckout, 'POST', { token: 'token-bo', body: { source: 'app' } })
-    assert.equal(res.status, 200)
-    assert.deepEqual(dodoCalls[0][1].customer, { email: 'bo@example.com', name: 'Bo' })
-    assert.deepEqual(dodoCalls[0][1].metadata, { source: 'app', uid: 'uid-bo' })
-  })
-  test('someone who already owns Pro isn’t charged twice', async () => {
-    await paid('pay_20', { metadata: { uid: 'uid-bo' } })
-    await grant('pay_20', 'KEY-20')
-    const res = await call(createCheckout, 'POST', { token: 'token-bo', body: { source: 'app' } })
-    assert.equal(res.status, 409)
-    assert.equal(res.body.error, 'already_pro')
-    assert.equal(res.body.licenseKey, 'KEY-20')
-    assert.equal(dodoCalls.length, 0)
-  })
-  test('401 for a bad token, 503 when not set up, 405 for GET', async () => {
-    assert.equal((await call(createCheckout, 'POST', { token: 'forged' })).status, 401)
-    deps.env = {}
-    assert.equal((await call(createCheckout, 'POST')).status, 503)
-    const res = await route({ POST: () => {} }).fetch(new Request('https://x/api/checkout'))
-    assert.equal(res.status, 405)
-  })
-  test('a Dodo failure becomes a clean 500', async () => {
-    deps.dodo.createCheckout = async () => {
-      throw new Error('boom')
-    }
-    const original = console.error
-    console.error = () => {}
-    try {
-      const res = await call(createCheckout, 'POST', { body: {} })
-      assert.equal(res.status, 500)
-      assert.equal(res.body.error, 'server_error')
-    } finally {
-      console.error = original
-    }
-  })
+  assert.equal(mail.to, 'a@example.com')
+  assert.ok(mail.text.includes('M3D-AAAAA-BBBBB-CCCCC-DDDDD'))
+  assert.ok(mail.text.includes('mac3dwallpaper://activate?key=M3D-AAAAA-BBBBB-CCCCC-DDDDD'))
+  assert.ok(mail.html.includes('order_&lt;1&gt;'))
+  assert.ok(!mail.html.includes('order_<1>'))
 })
 
-// ---- Firebase sign-in tokens (server/firebase.js) ----
 
 describe('Firebase ID tokens', () => {
   const PROJECT = 'mac3d-wallpaper'
@@ -374,7 +604,7 @@ test('every API route loads without require() of ES modules (Vercel’s Node run
   const { execFileSync } = await import('node:child_process')
   const { readdirSync } = await import('node:fs')
   const routes = readdirSync(new URL('../api', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js'))
-  assert.ok(routes.length >= 3)
+  assert.ok(routes.length >= 7)
   for (const route of routes) {
     const out = execFileSync(
       process.execPath,
