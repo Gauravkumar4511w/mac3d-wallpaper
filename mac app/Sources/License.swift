@@ -8,9 +8,12 @@ import SystemConfiguration
 /// `macs` Macs per key), remembers the activation, and checks it about once a
 /// day. Offline, Pro stays on.
 ///
-/// Buy asks the backend for a checkout tied to the Google account you're signed
-/// in with and opens it in the browser (the site, with Razorpay's checkout over
-/// it). Signing in restores Pro bought with that account or its email
+/// Buy asks the backend for a checkout (tied to the Google account you're signed
+/// in with, if you are) and opens Razorpay's checkout for it in a window of the
+/// app (CheckoutWindow). When the payment goes through, the app gets the key
+/// for it (POST /api/checkout/confirm) and activates it, so Pro turns on by
+/// itself. "Pay in your browser" opens the site's checkout for the same order
+/// instead. Signing in restores Pro bought with that account or its email
 /// (GET /api/pro). A key activated while signed in is linked to the account
 /// (POST /api/pro), so your other Macs get it too.
 ///
@@ -85,6 +88,12 @@ final class License: ObservableObject {
     @Published private(set) var state: State
     @Published private(set) var deactivating = false
     @Published private(set) var openingCheckout = false
+    /// The checkout window is open.
+    @Published private(set) var checkingOut = false
+    /// Paid: getting the license key for the payment.
+    @Published private(set) var confirming = false
+    /// "Copied" on the Pro page, for a moment after Copy key.
+    @Published private(set) var keyCopied = false
     @Published private(set) var restoring = false
     @Published var error: String?
     /// Good news for the Pro page, e.g. "Restored from your Google account."
@@ -97,6 +106,7 @@ final class License: ObservableObject {
     weak var account: Account?
     private var timer: Timer?
     private var checkoutOpenedAt: Date?
+    private let checkoutWindow = CheckoutWindow()
 
     init() {
         if let config {
@@ -111,6 +121,8 @@ final class License: ObservableObject {
                 if let opened = self.checkoutOpenedAt, -opened.timeIntervalSinceNow < 2 * 3600, self.state == .free {
                     self.syncWithAccount()
                 }
+                // a purchase still waiting for its key
+                if self.state == .free, !self.confirming, let payment = Self.loadPending() { self.confirm(payment) }
             }
         }
     }
@@ -119,11 +131,26 @@ final class License: ObservableObject {
     var macs: Int { config?.macs ?? 3 }
     var price: String { config?.price ?? "" }
     var onSaleHere: Bool { config?.onSaleHere ?? false }
+    /// Not Pro, and Pro is sold in this Mac's currency: the app shows its Buy buttons.
+    var canBuy: Bool { config != nil && !isPro && onSaleHere }
+
+    /// The Buy buttons' label, which follows the purchase along.
+    var buyLabel: String {
+        if confirming || state == .activating { return "Activating Pro…" }
+        if openingCheckout { return "Opening checkout…" }
+        if checkingOut { return "Finish paying in the checkout" }
+        return "Buy Pro — \(price)"
+    }
+    var buyBusy: Bool { confirming || openingCheckout || state == .activating }
 
     /// At launch: check the license if it's due, then about once a day.
     func start() {
         guard config != nil, timer == nil else { return }
         checkIfDue(after: 12 * 3600)
+        // Paid last time, but the key hadn't come through yet: get it now.
+        if let payment = Self.loadPending() {
+            if state == .free { confirm(payment) } else { Self.savePending(nil) }
+        }
         let timer = Timer(timeInterval: 3600, repeats: true) { _ in
             MainActor.assumeIsolated { self.checkIfDue(after: 24 * 3600) }
         }
@@ -131,10 +158,14 @@ final class License: ObservableObject {
         self.timer = timer
     }
 
-    /// Opens checkout in the browser: an order from our backend (email filled
-    /// in, tied to your Google account), on the site with Razorpay's checkout.
+    /// Opens checkout in the app: an order from our backend (email filled in,
+    /// tied to your Google account), paid in Razorpay's checkout in a window.
     func openCheckout() {
-        guard let config, !openingCheckout else { return }
+        guard let config, !openingCheckout, !confirming, state == .free else { return }
+        if checkoutWindow.isOpen {
+            checkoutWindow.focus()
+            return
+        }
         openingCheckout = true
         error = nil
         notice = nil
@@ -148,14 +179,87 @@ final class License: ObservableObject {
                     restore(from: body, manual: true)
                     return
                 }
-                guard status == 200, let link = body["url"] as? String, let url = URL(string: link) else {
-                    throw LicenseError.http(status, body)
+                guard status == 200, let order = CheckoutWindow.Order(body) else { throw LicenseError.http(status, body) }
+                checkingOut = true
+                checkoutWindow.show(order, price: price, site: ProConfig.site, over: NSApp.keyWindow ?? NSApp.mainWindow) { outcome in
+                    self.checkoutEnded(outcome, order: order)
                 }
-                NSWorkspace.shared.open(url)
-                checkoutOpenedAt = Date()
             } catch {
                 self.error = "Couldn’t open checkout: \(Self.describeSite(error))"
             }
+        }
+    }
+
+    private func checkoutEnded(_ outcome: CheckoutWindow.Outcome, order: CheckoutWindow.Order) {
+        checkingOut = false
+        switch outcome {
+        case let .paid(paymentID, signature):
+            let payment = PendingPayment(orderID: order.orderID, paymentID: paymentID, signature: signature, paidAt: Date())
+            Self.savePending(payment) // until its key is activated, even across a quit
+            confirm(payment)
+        case let .browser(url):
+            NSWorkspace.shared.open(url)
+            checkoutOpenedAt = Date() // back from the browser: look for the purchase
+        case .closed:
+            break
+        }
+    }
+
+    /// Gets the key for a payment Razorpay took (POST /api/checkout/confirm) and
+    /// activates it. Razorpay usually captures a payment at once, but not always:
+    /// a payment still processing is asked about again for a few minutes, then
+    /// at the next launch (it's kept on disk until its key is activated).
+    private func confirm(_ payment: PendingPayment) {
+        guard !confirming else { return }
+        confirming = true
+        error = nil
+        notice = nil
+        Task {
+            defer { confirming = false }
+            for wait in [0, 2, 3, 5, 10, 15, 30, 60, 60] as [UInt64] {
+                if wait > 0 { try? await Task.sleep(nanoseconds: wait * 1_000_000_000) }
+                guard state == .free else { return } // Pro came on meanwhile (restored, or a key pasted)
+                let reply = try? await send(ProConfig.site.appendingPathComponent("api/checkout/confirm"), "POST", [
+                    "orderId": payment.orderID, "paymentId": payment.paymentID, "signature": payment.signature,
+                ], token: nil)
+                guard let (status, body) = reply else { continue } // offline: try again
+                let outcome = body["status"] as? String
+                if status == 200, outcome == "paid", let key = body["licenseKey"] as? String, !key.isEmpty {
+                    notice = "Thank you for buying Pro!"
+                    keyInput = key
+                    activate(key)
+                    return
+                }
+                if ((400..<500).contains(status) && status != 429) || (status == 200 && outcome != "paid" && outcome != "pending") {
+                    // a payment we can't turn into a key (unverifiable, another order, refunded): asking again won't help
+                    Self.savePending(nil)
+                    let reason = body["message"] as? String ?? "This payment couldn’t be confirmed."
+                    error = "\(reason) If you were charged, keep your order number for support: \(payment.orderID)."
+                    return
+                }
+                // still processing, or the server had trouble: ask again
+            }
+            notice = "Your payment went through and is still being confirmed. Pro turns on by itself in a few minutes — keep mac3D open, or open it again later."
+            // try again at the next launch (start()), or now if the app is reopened
+            pendingRetry = Task {
+                try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
+                guard self.state == .free, let payment = Self.loadPending() else { return }
+                self.confirm(payment)
+            }
+        }
+    }
+
+    private var pendingRetry: Task<Void, Never>?
+
+    /// Copies the full key (the page only shows part of it), to activate Pro on another Mac.
+    func copyKey() {
+        guard case let .pro(activation) = state else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(activation.key, forType: .string)
+        keyCopied = true
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            keyCopied = false
         }
     }
 
@@ -243,8 +347,10 @@ final class License: ObservableObject {
                 let activation = Activation(key: key, instanceID: instance, email: email, activatedAt: Date(),
                                             checkedAt: Date(), testMode: config.testMode)
                 Self.save(activation)
+                Self.savePending(nil) // a purchase waiting for its key has one now
                 keyInput = ""
                 state = .pro(activation)
+                if checkoutWindow.isOpen { checkoutWindow.cancel() }
                 if account?.isSignedIn == true { await link(activation) }
             } catch {
                 state = .free
@@ -367,14 +473,41 @@ final class License: ObservableObject {
         return try? JSONDecoder().decode(Activation.self, from: data)
     }
 
-    private static func save(_ activation: Activation?) {
-        guard let activation, let data = try? JSONEncoder().encode(activation) else {
-            try? FileManager.default.removeItem(at: file)
+    /// A payment Razorpay took whose key isn't activated yet.
+    struct PendingPayment: Codable {
+        var orderID: String
+        var paymentID: String
+        var signature: String
+        var paidAt: Date
+    }
+
+    private static var pendingFile: URL { file.deletingLastPathComponent().appendingPathComponent("pending-payment.json") }
+
+    private static func loadPending() -> PendingPayment? {
+        guard let data = try? Data(contentsOf: pendingFile),
+              let payment = try? JSONDecoder().decode(PendingPayment.self, from: data),
+              -payment.paidAt.timeIntervalSinceNow < 30 * 24 * 3600 // Razorpay refunds a payment it never captures
+        else { return nil }
+        return payment
+    }
+
+    private static func savePending(_ payment: PendingPayment?) {
+        write(payment.flatMap { try? JSONEncoder().encode($0) }, to: pendingFile)
+    }
+
+    /// Writes a file only you can read (or removes it, given nil).
+    private static func write(_ data: Data?, to url: URL) {
+        guard let data else {
+            try? FileManager.default.removeItem(at: url)
             return
         }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    private static func save(_ activation: Activation?) {
+        write(activation.flatMap { try? JSONEncoder().encode($0) }, to: file)
     }
 
     // MARK: --render-ui

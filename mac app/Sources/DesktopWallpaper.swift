@@ -162,12 +162,3 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
         NSLog("[mac3d] load failed: %@", error.localizedDescription)
     }
 }
-
-/// WKUserContentController retains its handlers; this breaks the cycle.
-private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var target: WKScriptMessageHandler?
-    init(_ target: WKScriptMessageHandler) { self.target = target }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.userContentController(controller, didReceive: message)
-    }
-}

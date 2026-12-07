@@ -60,7 +60,7 @@ While the window is open the app is in the Dock and ⌘-Tab; closing it returns
 it to the menu bar. Opened by Open at Login, it starts quietly without the window.
 
 **The menu bar menu** has the same controls: Open mac3D Wallpaper… (⌘,),
-Worlds, Next World, Change Automatically, Show on Lock Screen, Show Depth Clock,
+Buy mac3D Pro… (until Pro is on), Worlds, Next World, Change Automatically, Show on Lock Screen, Show Depth Clock,
 Parallax, Pause Animations, Open at Login, About, Quit.
 
 Settings live in `defaults read com.mac3d.wallpaper`.
@@ -153,18 +153,29 @@ the Firestore rules.
 ## Pro
 
 The **Pro** page sells mac3D Wallpaper Pro and activates its license key
-(`Sources/License.swift`). **Buy Pro** asks the site's backend for a Razorpay
-order (`POST /api/checkout`) and opens the site in the browser, where
-Razorpay's checkout opens over the page; afterwards the site shows the key
-with an **Activate in the app** button, which opens
-`mac3dwallpaper://activate?key=…` (the URL scheme is in `Info.plist`). The
-app activates the key with the backend's license API
+(`Sources/License.swift`). Pro can be bought right in the app: **Buy Pro** on
+the Pro page, the **mac3D Pro** card at the bottom of the sidebar (shown until
+Pro is on), **Buy mac3D Pro…** in the menu bar menu and **Buy mac3D Wallpaper
+Pro…** in the app menu. Each asks the site's backend for a Razorpay order
+(`POST /api/checkout`) and opens Razorpay's checkout in a window of the app
+(`Sources/CheckoutWindow.swift`): a small page loaded with the site as its base
+URL, so Razorpay sees the website it approved; bank pages it opens in a popup
+get a window of their own. When the payment goes through, the app gets the key
+for it (`POST /api/checkout/confirm`) and activates it, so Pro turns on by
+itself. A payment still processing is asked about again for a few minutes, and
+kept in `pending-payment.json` (mode 600) until its key is activated, so a
+quit or restart doesn't lose it. **Pay in your browser** (at the bottom of the
+checkout window) opens the site's checkout for the same order instead
+(`/?buy=order_…`); afterwards the site shows the key with an **Activate in the
+app** button, which opens `mac3dwallpaper://activate?key=…` (the URL scheme is
+in `Info.plist`). The app activates the key with the backend's license API
 (`POST /api/license/activate`, up to 3 Macs per key) and keeps the activation
 in `~/Library/Application Support/mac3D Wallpaper/license.json` (mode 600). It
 checks the key about once a day (`/api/license/validate`); only a clear "not
 valid" (refunded, charged back or deactivated) turns Pro off, so it keeps
-working offline. **Deactivate on this Mac** frees the activation for another
-Mac (`/api/license/deactivate`).
+working offline. **Copy key** copies the whole key (the page shows only part
+of it), to activate another Mac. **Deactivate on this Mac** frees the
+activation for another Mac (`/api/license/deactivate`).
 
 **With your Google account** (Account & Sync): Buy asks the site's backend
 for a checkout with your email filled in and the purchase tied to the account

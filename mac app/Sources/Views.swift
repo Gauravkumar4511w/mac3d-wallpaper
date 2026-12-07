@@ -83,6 +83,7 @@ struct Sidebar: View {
                 .buttonStyle(.plain)
             }
             Spacer()
+            if license.canBuy { BuyCard(model: model, license: license) }
             if case let .signedIn(profile) = account.state {
                 HStack(spacing: 8) {
                     Avatar(profile: profile).frame(width: 24, height: 24)
@@ -95,6 +96,49 @@ struct Sidebar: View {
         .frame(width: 214)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Color.primary.opacity(0.035))
+    }
+}
+
+/// Buy Pro from any page: the bottom of the sidebar, until Pro is on.
+struct BuyCard: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var license: License
+
+    private var label: String {
+        if license.confirming || license.state == .activating { return "Activating…" }
+        if license.openingCheckout { return "Opening…" }
+        if license.checkingOut { return "Checkout is open" }
+        return "Buy Pro"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").foregroundStyle(brand)
+                Text("mac3D Pro").font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 0)
+                Text(license.price).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            Text("New worlds, your photos as worlds, a world on each display.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button {
+                model.page = .pro
+                license.openCheckout()
+            } label: {
+                HStack(spacing: 5) {
+                    if license.buyBusy { ProgressView().controlSize(.mini) }
+                    Text(label)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(license.buyBusy)
+            .help("Pay with Razorpay right here in the app. Pro turns on by itself.")
+        }
+        .padding(11)
+        .background(brand.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(brand.opacity(0.22)))
+        .padding(.bottom, 12)
     }
 }
 
@@ -426,15 +470,17 @@ struct ProPage: View {
             if license.onSaleHere {
                 Button { license.openCheckout() } label: {
                     HStack(spacing: 6) {
-                        if license.openingCheckout { ProgressView().controlSize(.small) }
-                        Text(license.openingCheckout ? "Opening checkout…" : "Buy Pro — \(license.price)")
+                        if license.buyBusy { ProgressView().controlSize(.small) }
+                        Text(license.buyLabel)
                     }
                     .frame(minWidth: 220)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(license.openingCheckout)
-                Text("One-time purchase · [14-day refunds](https://mac3dwallpaper.com/refunds) · [Terms](https://mac3dwallpaper.com/terms)")
+                .disabled(license.buyBusy)
+                Text("Pay right here in the app — Pro turns on by itself.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("One-time purchase · Secure checkout by Razorpay · [14-day refunds](https://mac3dwallpaper.com/refunds) · [Terms](https://mac3dwallpaper.com/terms)")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Button {} label: { Text("Coming soon in your country").frame(minWidth: 220) }
@@ -462,7 +508,7 @@ struct ProPage: View {
             }
             .disabled(license.state == .activating)
             .frame(width: 400)
-            Text("Your key is on the page after checkout and in the email we sent you. One license works on up to \(license.macs) of your Macs.")
+            Text("Bought it on mac3dwallpaper.com? Paste the key from the page after checkout. One license works on up to \(license.macs) of your Macs.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
             restoreHint
         }
@@ -495,7 +541,12 @@ struct ProPage: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
                     Text("License").foregroundStyle(.secondary)
-                    Text(Self.masked(activation.key)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    HStack(spacing: 10) {
+                        Text(Self.masked(activation.key)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                        Button(license.keyCopied ? "Copied" : "Copy key") { license.copyKey() }
+                            .controlSize(.small)
+                            .help("Copies your whole license key, to activate Pro on another Mac.")
+                    }
                 }
                 if !activation.email.isEmpty {
                     GridRow {
