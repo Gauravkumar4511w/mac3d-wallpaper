@@ -44,7 +44,16 @@ final class MainWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        // Back to a menu bar app: no Dock icon while the window is closed.
-        DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
+        Self.backToMenuBarIfNoWindows()
+    }
+
+    /// Back to a menu bar app (no Dock icon) once no window of the app is open,
+    /// so a checkout or a bank's page left open can still be found with ⌘-Tab.
+    static func backToMenuBarIfNoWindows() {
+        DispatchQueue.main.async {
+            // Titled windows: not the wallpapers (borderless) or the menu bar icon.
+            let open = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
+            if !open { NSApp.setActivationPolicy(.accessory) }
+        }
     }
 }

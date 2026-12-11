@@ -371,6 +371,8 @@ extension Color {
 @MainActor
 enum LockOverlay {
     static func render(_ content: LockWidgetContent, points: CGSize, pixels: CGSize) -> (overlay: CGImage?, glass: CGImage?) {
+        // The Lock Screen needs macOS 26; ImageRenderer is macOS 13+.
+        guard #available(macOS 13, *) else { return (nil, nil) }
         func image(_ layer: LockWidgetsView.Layer) -> CGImage? {
             let renderer = ImageRenderer(content: LockWidgetsView(content: content, layer: layer, size: points))
             renderer.scale = pixels.width / points.width

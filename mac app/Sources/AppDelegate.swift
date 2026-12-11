@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var systemPaused = false // displays asleep, screen locked, user switched
     private var shownWorld = ""
     private var launchedAtLogin = false
+    private var handingOff = false // another copy runs: this one is quitting
     private lazy var account = Account()
     private lazy var license = License()
     private lazy var lockScreen = LockScreen()
@@ -25,18 +26,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // Opened by Open at Login (not by the person): stay quietly in the menu bar.
-        let event = NSAppleEventManager.shared().currentAppleEvent
-        launchedAtLogin = event?.eventID == kAEOpenApplication
-            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        launchedAtLogin = isLoginLaunch()
         NSApp.mainMenu = makeMainMenu()
     }
 
+    /// Opened by Open at Login (not by the person): stay quietly in the menu bar.
+    /// The launch's Apple event is only there once launching has finished.
+    private func isLoginLaunch() -> Bool {
+        if CommandLine.arguments.contains(LoginItem.launchedAtLoginArgument) { return true } // macOS 12's LaunchAgent
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        launchedAtLogin = launchedAtLogin || isLoginLaunch()
         lockScreen.app = self
         if isTesting { lockScreen.beginTest() } // tests never touch the real Lock Screen
         if UITest.runIfRequested(model: model) { return }
         if LockTest.runIfRequested(lock: lockScreen) { return }
+        if !isTesting {
+            // One copy at a time, and installed in Applications rather than
+            // run from the disk image.
+            if AppLocation.handOffToRunningCopy() || (!launchedAtLogin && AppLocation.offerMove()) {
+                handingOff = true
+                return
+            }
+            LoginItem.refresh()
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = StatusIcon.image
@@ -53,7 +70,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         #endif
         shownWorld = currentWorld()
         buildWallpapers()
-        startPointerTracking()
         startTimeOfDayCheck()
         observeSystem()
 
@@ -73,13 +89,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     /// Opened again while already running (Finder, Launchpad, Spotlight, Dock).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        mainWindow.show()
+        if !handingOff { mainWindow.show() }
         return true
     }
 
     /// mac3dwallpaper://activate?key=… — the site's "Activate in the app" button
     /// after checkout: opens the Pro page and activates the key.
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard !handingOff else { return }
         for url in urls where url.scheme?.lowercased() == "mac3dwallpaper" && url.host?.lowercased() == "activate" {
             let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
                 .first(where: { $0.name == "key" })?.value ?? ""
@@ -190,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         settings.parallax = value
         walls.forEach { $0.setParallax(value) }
         if value == 0 { walls.forEach { $0.pointer(.zero) } }
+        updatePointerTracking()
         model.changed()
     }
 
@@ -215,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             $0.setClock(remote.showClock)
             $0.setParallax(remote.parallax)
         }
+        updatePointerTracking()
         showWorld(currentWorld())
         model.changed()
     }
@@ -237,6 +256,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     // MARK: Cursor parallax
+
+    /// Polls the cursor only while parallax is on and the scene is moving, so a
+    /// paused or parallax-free wallpaper doesn't wake the Mac 60 times a second.
+    private func updatePointerTracking() {
+        let wanted = settings.parallax > 0 && !isPaused && !walls.isEmpty
+        if wanted, pointerTimer == nil {
+            startPointerTracking()
+        } else if !wanted, let timer = pointerTimer {
+            timer.invalidate()
+            pointerTimer = nil
+        }
+    }
 
     private func startPointerTracking() {
         // Polling the cursor needs no permissions; the page eases the motion and
@@ -272,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     private func applyPaused() {
         walls.forEach { $0.setPaused(isPaused) }
+        updatePointerTracking()
     }
 
     private func observeSystem() {
@@ -291,7 +323,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                     self.systemPaused = false
                     self.applyPaused()
                     if self.settings.rotation != .off { self.showWorld(self.currentWorld()) }
-                    if self.account.isSignedIn { self.account.syncNow() }
+                    // Screens, system and session all wake together: sync once.
+                    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(self.syncAfterWake), object: nil)
+                    self.perform(#selector(self.syncAfterWake), with: nil, afterDelay: 2)
                 }
             }
         }
@@ -323,6 +357,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     @objc private func rebuild() { buildWallpapers() }
 
+    @objc private func syncAfterWake() {
+        if account.isSignedIn { account.syncNow() }
+    }
+
     // MARK: App menu (shown while the window is open)
 
     private func makeMainMenu() -> NSMenu {
@@ -342,6 +380,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         app.addItem(withTitle: "Quit mac3D Wallpaper", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
         main.addItem(appItem)
+
+        // ⌘C / ⌘V / ⌘A… only work through an Edit menu: pasting a license
+        // key, a card number in the checkout or a place for the weather.
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit
+        main.addItem(editItem)
 
         let windowItem = NSMenuItem()
         let window = NSMenu(title: "Window")
@@ -402,7 +455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if settings.gpuSlow { menu.addItem(disabled: "Automatic changes use the lighter worlds on this Mac") }
         menu.addItem(.separator())
 
-        menu.addItem(item("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled))
+        menu.addItem(item("Open at Login", #selector(toggleLogin), on: LoginItem.isEnabled))
         menu.addItem(item("About mac3D Wallpaper", #selector(about)))
         menu.addItem(item("Quit mac3D Wallpaper", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
     }

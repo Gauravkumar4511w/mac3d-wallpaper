@@ -3,7 +3,7 @@
 A Mac app that puts the landing page's layered, living worlds on your
 desktop: behind your icons and windows, following your cursor, with the Depth
 Clock. It has a window for choosing and setting things up, and otherwise lives
-in the menu bar. Universal (Apple silicon + Intel), macOS 13 or later.
+in the menu bar. Universal (Apple silicon + Intel), macOS 12 or later.
 
 ## Build and run
 
@@ -202,10 +202,46 @@ features as they're built. See the main README, "Selling Pro", to put it on sale
 Shows each world, saves `/tmp/mac3d-shots/<id>.png`, prints frame rate,
 running animations and WebGL status, then quits.
 
+## Installing, and one copy at a time
+
+Opened straight from the disk image (or from a downloaded copy macOS runs
+from an "App Translocation" folder), the app offers to move itself to
+Applications, then opens from there (`Sources/AppLocation.swift`); Open at
+Login waits until it's installed. If another copy is already running, the
+newer one, or the one in Applications, stays and the other quits.
+
+It runs on macOS 12 Monterey or later, Apple silicon and Intel. macOS 12 has
+no `SMAppService`, so there Open at Login is a LaunchAgent
+(`~/Library/LaunchAgents/com.mac3d.wallpaper.login.plist`); the other macOS 13
+bits fall back in `Sources/Compat.swift`. The wallpaper page is built for
+Safari 15 (`landing-page/vite.app.config.js`), the WebKit of macOS 12.
+
 ## Sharing it
 
-The build is signed ad hoc, which is fine on this Mac. To let other people
-download it from the site without Gatekeeper blocking it, sign with a
-Developer ID certificate (`codesign --options runtime --sign "Developer ID
-Application: …"`) and notarize it (`xcrun notarytool submit … --wait`, then
-`xcrun stapler staple`). That needs an Apple Developer account.
+The build is signed ad hoc, which is fine on this Mac. Every other Mac blocks
+a downloaded copy the first time ("Apple could not verify 'mac3D Wallpaper'
+is free of malware"): the person has to click **Open Anyway** in System
+Settings → Privacy & Security (macOS 15+), or Control-click → Open (macOS
+12–14). The disk image carries a short "If it won't open" note, and the site's
+FAQ explains it (`#open-anyway`).
+
+To make it open everywhere with no warning, sign it with a Developer ID and
+have Apple notarize it. That needs the Apple Developer Program (paid, yearly):
+
+1. In Xcode → Settings → Accounts (or developer.apple.com → Certificates),
+   create a **Developer ID Application** certificate; it lands in the login
+   keychain (`security find-identity -v -p codesigning` shows it).
+2. Make an app-specific password at account.apple.com, then store the notary
+   credentials once:
+   `xcrun notarytool store-credentials mac3d --apple-id <email> --team-id <TEAMID>`
+3. Build:
+
+   ```bash
+   MAC3D_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
+   MAC3D_NOTARY_PROFILE=mac3d ./build.sh --dmg
+   ```
+
+   It signs with the Hardened Runtime (`mac3D.entitlements`: calendar access
+   for the Lock Screen widget), notarizes and staples the app, then signs,
+   notarizes and staples the disk image, and checks both with `spctl`. The
+   "If it won't open" note is left out of a notarized disk image.

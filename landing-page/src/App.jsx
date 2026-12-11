@@ -456,7 +456,7 @@ function Hero({ scene, idx, setIdx }) {
           with the time of day, and go to sleep whenever you can’t see them.
         </p>
         <CtaButtons center />
-        <p className="req">Free · macOS 13 Ventura or later · Apple silicon &amp; Intel</p>
+        <p className="req">Free · macOS 12 Monterey or later · Apple silicon &amp; Intel</p>
         <InstallNote />
       </div>
 
@@ -851,7 +851,7 @@ function Pricing() {
 function Faq() {
   const qs = [
     ['Will it slow down my Mac?', 'It stays out of the way. Animation stops whenever windows or full-screen apps cover the desktop, the screen is locked, or your Mac is in Low Power Mode — then it uses under 1% CPU. GPU worlds draw at a gentle 30 fps, and you can pause everything from the menu bar.'],
-    ['Which Macs are supported?', 'Any Mac running macOS 13 Ventura or later — Apple silicon and Intel. It’s a native universal app.'],
+    ['Which Macs are supported?', 'Any Mac running macOS 12 Monterey or later — Apple silicon and Intel. It’s a native universal app.'],
     ['Does it work with multiple displays?', 'Yes. Every connected display gets the wallpaper, on every Space, and it adjusts when you plug a screen in or out. (A different world per display is planned for Pro.)'],
     [
       'Can it be on my Lock Screen?',
@@ -899,8 +899,8 @@ function Faq() {
         mac3D Wallpaper isn’t notarized by Apple yet, so macOS asks you to approve it the first time. Drag the app to
         Applications and open it; when the warning appears, click <b>Done</b>. Then open{' '}
         <b>System Settings → Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b> next to mac3D Wallpaper
-        and confirm with your password or Touch ID. You only do this once — after that it opens normally. (On macOS 13
-        and 14 you can also Control-click the app and choose <b>Open</b>.)
+        and confirm with your password or Touch ID. You only do this once — after that it opens normally. (On macOS 12
+        to 14 you can also Control-click the app and choose <b>Open</b>.)
       </>,
       OPEN_ANYWAY_ID,
     ],

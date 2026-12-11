@@ -205,7 +205,7 @@ struct NowShowing: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.12)))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
             VStack(alignment: .leading, spacing: 10) {
-                Text("ON YOUR DESKTOP").font(.caption.weight(.semibold)).foregroundStyle(.secondary).tracking(0.6)
+                Text("ON YOUR DESKTOP").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
                 Text(model.shownInfo?.name ?? "—").font(.system(size: 26, weight: .bold))
                 if let tag = model.shownInfo?.tag { Text(tag).foregroundStyle(.secondary) }
                 Spacer(minLength: 6)
@@ -322,7 +322,7 @@ struct MotionPage: View {
                      : "mac3D also rests by itself whenever windows cover the desktop, the screen is locked, or Low Power Mode is on. With Reduce Motion on, the world holds still.")
             }
         }
-        .formStyle(.grouped)
+        .groupedForm()
         }
     }
 }
@@ -345,7 +345,7 @@ struct GeneralPage: View {
                 Button("Quit mac3D Wallpaper", role: .destructive) { NSApp.terminate(nil) }
             }
         }
-        .formStyle(.grouped)
+        .groupedForm()
         }
     }
 }
@@ -538,37 +538,10 @@ struct ProPage: View {
         VStack(spacing: 16) {
             header("checkmark.seal.fill", "Pro is active on this Mac",
                    "Thank you for supporting mac3D Wallpaper. Pro features unlock here as they arrive in updates.")
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                GridRow {
-                    Text("License").foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
-                        Text(Self.masked(activation.key)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                        Button(license.keyCopied ? "Copied" : "Copy key") { license.copyKey() }
-                            .controlSize(.small)
-                            .help("Copies your whole license key, to activate Pro on another Mac.")
-                    }
-                }
-                if !activation.email.isEmpty {
-                    GridRow {
-                        Text("Bought by").foregroundStyle(.secondary)
-                        Text(activation.email)
-                    }
-                }
-                GridRow {
-                    Text("Activated").foregroundStyle(.secondary)
-                    Text(activation.activatedAt.formatted(date: .long, time: .omitted))
-                }
-                if let uid = account.uid, activation.linkedUID == uid {
-                    GridRow {
-                        Text("Account").foregroundStyle(.secondary)
-                        Label(account.email, systemImage: "person.crop.circle.badge.checkmark")
-                            .help("Linked: sign in with this Google account on another Mac and Pro turns on there too.")
-                    }
-                }
-            }
-            .padding(16)
-            .frame(width: 400, alignment: .leading)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            InfoRows(rows: activeRows(activation))
+                .padding(16)
+                .frame(width: 400, alignment: .leading)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Button { license.deactivate() } label: {
                 HStack(spacing: 6) {
                     if license.deactivating { ProgressView().controlSize(.small) }
@@ -588,6 +561,28 @@ struct ProPage: View {
         Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
     }
 
+    private func activeRows(_ activation: License.Activation) -> [InfoRows.Row] {
+        var rows = [InfoRows.Row("License") {
+            HStack(spacing: 10) {
+                Text(Self.masked(activation.key)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                Button(license.keyCopied ? "Copied" : "Copy key") { license.copyKey() }
+                    .controlSize(.small)
+                    .help("Copies your whole license key, to activate Pro on another Mac.")
+            }
+        }]
+        if !activation.email.isEmpty {
+            rows.append(InfoRows.Row("Bought by") { Text(activation.email) })
+        }
+        rows.append(InfoRows.Row("Activated") { Text(activation.activatedAt.formatted(date: .long, time: .omitted)) })
+        if let uid = account.uid, activation.linkedUID == uid {
+            rows.append(InfoRows.Row("Account") {
+                Label(account.email, systemImage: "person.crop.circle.badge.checkmark")
+                    .help("Linked: sign in with this Google account on another Mac and Pro turns on there too.")
+            })
+        }
+        return rows
+    }
+
     /// Enough of the key to recognise it, not enough to copy it off a screenshot.
     static func masked(_ key: String) -> String {
         key.count > 12 ? "\(key.prefix(4))…\(key.suffix(4))" : key
@@ -600,12 +595,17 @@ struct Avatar: View {
         ZStack {
             Circle().fill(LinearGradient(colors: [brand, Color(red: 0.36, green: 0.13, blue: 0.5)], startPoint: .top, endPoint: .bottom))
             Text(String((profile.name.isEmpty ? profile.email : profile.name).prefix(1)).uppercased())
-                .font(.system(size: 28, weight: .semibold)).foregroundStyle(.white)
+                .font(.system(size: 28, weight: .semibold)).minimumScaleFactor(0.3).padding(2)
+                .foregroundStyle(.white)
             if let photo = profile.photoURL, let url = URL(string: photo) {
+                // Fill the avatar's own frame, then clip: a photo that isn't
+                // square would otherwise spill past it (over the name beside it).
                 AsyncImage(url: url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     .clipShape(Circle())
             }
         }
+        .clipShape(Circle())
     }
 }
 
@@ -756,8 +756,8 @@ struct OnboardingView: View {
                     }
                 }
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
+            .groupedForm()
+            .clearScrollBackground()
             HStack(spacing: 14) {
                 Image(nsImage: StatusIcon.image).renderingMode(.template).resizable().frame(width: 22, height: 22)
                     .padding(9).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
