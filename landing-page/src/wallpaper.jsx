@@ -83,7 +83,11 @@ function Wallpaper() {
         await loadWorld(scene) // swap only once its art is here: no empty frame
         key += 1
         const k = key
-        setShown((list) => (list.at(-1).scene.id === scene.id ? list : [list.at(-1), { scene, key: k }]))
+        // list[length - 1], not list.at(-1): Array.at needs Safari 15.4 (macOS 12.3)
+        setShown((list) => {
+          const last = list[list.length - 1]
+          return last.scene.id === scene.id ? list : [last, { scene, key: k }]
+        })
         setTimeout(() => setShown((list) => list.filter((s) => s.key >= k)), 1300)
       },
     })

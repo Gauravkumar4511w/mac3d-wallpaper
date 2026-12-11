@@ -112,6 +112,7 @@ final class CheckoutWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         window = nil
         webView = nil
         order = nil
+        MainWindow.backToMenuBarIfNoWindows() // the main window may be closed already
         done(outcome)
     }
 

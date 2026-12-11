@@ -46,9 +46,7 @@ struct LockScreenPage: View {
                     calendar
                     Toggle("Message", isOn: Binding(get: { s.message }, set: { on in lock.update { $0.message = on } }))
                     if s.message {
-                        TextField("Text", text: Binding(get: { lock.messageDraft }, set: { lock.setMessageDraft($0) }),
-                                  prompt: Text("If found, please call…"), axis: .vertical)
-                            .lineLimit(2...4)
+                        messageField
                     }
                     Toggle("World name", isOn: Binding(get: { s.worldName }, set: { on in lock.update { $0.worldName = on } }))
                 } header: {
@@ -57,7 +55,17 @@ struct LockScreenPage: View {
                     Text("Widgets are drawn into the Lock Screen and refresh while you use your Mac: the weather every 30 minutes, your calendar when it changes. Anyone who can see your screen can read them.")
                 }
             }
-            .formStyle(.grouped)
+            .groupedForm()
+        }
+    }
+
+    @ViewBuilder private var messageField: some View {
+        let text = Binding(get: { lock.messageDraft }, set: { lock.setMessageDraft($0) })
+        if #available(macOS 13, *) {
+            TextField("Text", text: text, prompt: Text("If found, please call…"), axis: .vertical)
+                .lineLimit(2...4)
+        } else {
+            TextField("Text", text: text, prompt: Text("If found, please call…"))
         }
     }
 

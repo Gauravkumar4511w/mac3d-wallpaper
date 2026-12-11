@@ -41,7 +41,7 @@ struct LockScreenSettings: Codable, Equatable {
     var worldName = true
 
     init() {
-        unit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
+        unit = Locale.current.usesFahrenheit ? .fahrenheit : .celsius
     }
 
     init(from decoder: Decoder) throws {

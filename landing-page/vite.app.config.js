@@ -10,6 +10,10 @@ export default defineConfig({
   publicDir: false, // the app needs none of the site's public/ files (icons, downloads)
   plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
   build: {
+    // The app shows this page in the Mac's own WebKit, which is as old as its
+    // macOS and Safari: Safari 15 on macOS 12.0 (the app's oldest). Vite's
+    // default (Safari 16.4) would leave a blank desktop on older Macs.
+    target: ['safari15'],
     outDir: process.env.APP_WEB_OUT || '../mac app/build/web',
     emptyOutDir: true,
     rollupOptions: { input: 'wallpaper.html' },

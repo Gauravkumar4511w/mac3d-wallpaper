@@ -40,7 +40,7 @@ struct ProConfig: Decodable {
     /// region), with UPI and Indian cards at checkout; the default ($) elsewhere.
     var currency: String {
         let india = ["Asia/Kolkata", "Asia/Calcutta"].contains(TimeZone.current.identifier)
-            || Locale.current.region?.identifier == "IN"
+            || Locale.current.isIndia
         return india && prices["INR"] != nil ? "INR" : defaultCurrency
     }
 
@@ -149,7 +149,9 @@ final class License: ObservableObject {
         checkIfDue(after: 12 * 3600)
         // Paid last time, but the key hadn't come through yet: get it now.
         if let payment = Self.loadPending() {
-            if state == .free { confirm(payment) } else { Self.savePending(nil) }
+            // Pro already on: done with it. Still activating (a key opened from
+            // the site at launch): keep it until that activation succeeds.
+            if state == .free { confirm(payment) } else if isPro { Self.savePending(nil) }
         }
         let timer = Timer(timeInterval: 3600, repeats: true) { _ in
             MainActor.assumeIsolated { self.checkIfDue(after: 24 * 3600) }

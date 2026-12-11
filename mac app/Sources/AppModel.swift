@@ -106,10 +106,10 @@ final class AppModel: ObservableObject {
     // MARK: General
 
     var openAtLogin: Bool {
-        get { SMAppService.mainApp.status == .enabled }
+        get { LoginItem.isEnabled }
         set {
             do {
-                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                try LoginItem.setEnabled(newValue)
             } catch {
                 let alert = NSAlert()
                 alert.messageText = "Couldn’t change Open at Login"
@@ -128,7 +128,12 @@ final class AppModel: ObservableObject {
     // MARK: First launch
 
     func finishOnboarding() {
-        if setupOpenAtLogin != openAtLogin { openAtLogin = setupOpenAtLogin }
+        if AppLocation.isTemporary {
+            // Running from the disk image: turn it on once it's in Applications.
+            LoginItem.wantedOnceInstalled = setupOpenAtLogin
+        } else if setupOpenAtLogin != openAtLogin {
+            openAtLogin = setupOpenAtLogin
+        }
         settings.onboarded = true
         page = pageAfterSetup ?? .wallpaper
         pageAfterSetup = nil
@@ -137,7 +142,7 @@ final class AppModel: ObservableObject {
 
     func showSetupAgain() {
         setupStep = 0
-        setupOpenAtLogin = openAtLogin || !settings.onboarded
+        setupOpenAtLogin = openAtLogin || LoginItem.wantedOnceInstalled || !settings.onboarded
         onboarding = true
     }
 

@@ -10,7 +10,11 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
     private let frame: NSRect
     private let window: NSWindow
     private let webView: WKWebView
-    private let url: URL
+    // What the page shows, kept so a reload after a crash shows it again.
+    private var world: String
+    private var clock: Bool
+    private var parallax: Double
+    private var paused = false
     private var ready = false
     private var queued: [String] = []
     private var lastPointer = CGPoint(x: CGFloat.infinity, y: CGFloat.infinity)
@@ -23,6 +27,9 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
     init(screen: NSScreen, webRoot: URL, world: String, clock: Bool, parallax: Double) {
         self.screen = screen
         frame = screen.frame
+        self.world = world
+        self.clock = clock
+        self.parallax = parallax
 
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.setFrame(frame, display: false)
@@ -40,16 +47,6 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
         config.suppressesIncrementalRendering = true
         webView = WKWebView(frame: NSRect(origin: .zero, size: frame.size), configuration: config)
 
-        var parts = URLComponents()
-        parts.scheme = BundleSchemeHandler.scheme
-        parts.host = "app"
-        parts.path = "/wallpaper.html"
-        parts.queryItems = [
-            URLQueryItem(name: "world", value: world),
-            URLQueryItem(name: "clock", value: clock ? "1" : "0"),
-            URLQueryItem(name: "parallax", value: String(parallax)),
-        ]
-        url = parts.url!
         super.init()
 
         config.userContentController.add(WeakMessageHandler(self), name: "mac3d")
@@ -64,8 +61,22 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
         window.contentView = webView
-        webView.load(URLRequest(url: url))
+        webView.load(URLRequest(url: pageURL))
         window.orderFrontRegardless()
+    }
+
+    /// The page, opened on the world, clock and parallax it should show now.
+    private var pageURL: URL {
+        var parts = URLComponents()
+        parts.scheme = BundleSchemeHandler.scheme
+        parts.host = "app"
+        parts.path = "/wallpaper.html"
+        parts.queryItems = [
+            URLQueryItem(name: "world", value: world),
+            URLQueryItem(name: "clock", value: clock ? "1" : "0"),
+            URLQueryItem(name: "parallax", value: String(parallax)),
+        ]
+        return parts.url!
     }
 
     func close() {
@@ -77,10 +88,25 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
 
     // MARK: Commands to the page
 
-    func setWorld(_ id: String) { call("mac3d.setWorld(\(json(id)))") }
-    func setClock(_ on: Bool) { call("mac3d.setClock(\(on))") }
-    func setPaused(_ on: Bool) { call("mac3d.setPaused(\(on))") }
-    func setParallax(_ strength: Double) { call("mac3d.setParallax(\(strength))") }
+    func setWorld(_ id: String) {
+        world = id
+        call("mac3d.setWorld(\(json(id)))")
+    }
+
+    func setClock(_ on: Bool) {
+        clock = on
+        call("mac3d.setClock(\(on))")
+    }
+
+    func setPaused(_ on: Bool) {
+        paused = on
+        call("mac3d.setPaused(\(on))")
+    }
+
+    func setParallax(_ strength: Double) {
+        parallax = strength
+        call("mac3d.setParallax(\(strength))")
+    }
 
     /// Global cursor position (AppKit screen coordinates) → -1…1 on this display.
     func pointer(_ p: CGPoint) {
@@ -153,9 +179,11 @@ final class DesktopWallpaper: NSObject, WKScriptMessageHandler, WKNavigationDele
     // MARK: Navigation
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        // The page's process died (memory pressure, GPU reset): start it again.
+        // The page's process died (memory pressure, GPU reset): start it again,
+        // showing what it showed (not what it showed when the window was made).
         ready = false
-        webView.load(URLRequest(url: url))
+        queued = paused ? ["mac3d.setPaused(true)"] : []
+        webView.load(URLRequest(url: pageURL))
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

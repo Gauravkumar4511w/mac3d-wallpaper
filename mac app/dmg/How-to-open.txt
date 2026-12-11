@@ -1,0 +1,24 @@
+mac3D Wallpaper: installing and opening it
+
+1. Drag "mac3D Wallpaper" onto the Applications folder in this window.
+2. Open it from Applications, Launchpad or Spotlight.
+
+The first time, macOS may say "Apple could not verify 'mac3D Wallpaper' is
+free of malware" (or that it "can't be opened"). This version isn't notarized
+by Apple yet, so macOS asks you to confirm once:
+
+macOS 15 (Sequoia) and later
+  a. Click Done.
+  b. Open the Apple menu > System Settings > Privacy & Security.
+  c. Scroll down to Security. Next to "mac3D Wallpaper was blocked to protect
+     your Mac", click Open Anyway.
+  d. Enter your Mac's password, then click Open Anyway again.
+
+macOS 12 to 14
+  Control-click (or right-click) mac3D Wallpaper in Applications, choose Open,
+  then click Open.
+
+You only do this once; after that it opens like any other app.
+
+Needs macOS 12 (Monterey) or later, on any Mac: Apple silicon or Intel.
+Help: https://mac3dwallpaper.com
