@@ -588,6 +588,63 @@ h2 em {
   text-align: center;
 }
 
+/* Terminal install: the one-line command with a Copy button */
+.install-alt {
+  margin-top: 18px;
+}
+.install-alt .req.install-note {
+  margin-top: 0;
+}
+.install-alt .term-cmd {
+  margin: 8px auto 10px;
+}
+.term-cmd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0;
+  padding: 5px 5px 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--chip-bg);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+.term-cmd code {
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  font: 500 12.5px/1.6 var(--mono);
+  color: var(--text);
+}
+.term-cmd code::-webkit-scrollbar {
+  display: none;
+}
+.term-cmd .term-prompt {
+  color: var(--dim);
+  user-select: none;
+}
+.term-cmd button {
+  flex: none;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font: 600 12px var(--mono);
+  cursor: pointer;
+}
+.term-cmd button:hover {
+  opacity: 0.85;
+}
+.term-cmd button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
 .hero-stage {
   position: relative;
   width: 100%;
