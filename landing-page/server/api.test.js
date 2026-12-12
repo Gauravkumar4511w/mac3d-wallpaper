@@ -6,7 +6,7 @@ import { beforeEach, describe, test } from 'node:test'
 import { checkoutCurrency, confirmCheckout, createCheckout, getCheckout } from './checkout.js'
 import { route } from './http.js'
 import { activate, deactivate, validate } from './license.js'
-import { licenseEmail } from './mail.js'
+import { licenseEmail, resendMailer } from './mail.js'
 import { hashKey, newLicenseKey, normalizeKey } from './orders.js'
 import { getPro, linkKey } from './pro.js'
 import { receiveWebhook } from './webhook.js'
@@ -353,7 +353,7 @@ describe('/api/checkout/confirm', () => {
     assert.equal(sent.length, 1)
     assert.equal(deps.store.licenses.size, 1)
   })
-  test('without SMTP settings the key still comes back, not emailed', async () => {
+  test('without mail settings the key still comes back, not emailed', async () => {
     deps.mailer = null
     const orderId = await startCheckout()
     pay(orderId)
@@ -367,7 +367,7 @@ describe('/api/checkout/confirm', () => {
     try {
       deps.mailer = {
         send: async () => {
-          throw new Error('535 auth failed')
+          throw new Error('Resend 500: Internal server error')
         },
       }
       const orderId = await startCheckout()
@@ -375,7 +375,7 @@ describe('/api/checkout/confirm', () => {
       const res = await confirm(orderId, payment.id)
       assert.equal(res.body.status, 'paid')
       assert.equal(res.body.emailed, false)
-      assert.equal(deps.store.orders.get(orderId).emailError, '535 auth failed')
+      assert.equal(deps.store.orders.get(orderId).emailError, 'Resend 500: Internal server error')
       deps.mailer = { send: async (m) => void sent.push(m) }
       await webhook('order.paid', { payment: entity(payment), order: entity({ id: orderId }) })
       assert.equal(sent.length, 1)
@@ -598,6 +598,41 @@ test('the license email has the key, the activation link and escapes what it sho
   assert.ok(mail.text.includes('mac3dwallpaper://activate?key=M3D-AAAAA-BBBBB-CCCCC-DDDDD'))
   assert.ok(mail.html.includes('order_&lt;1&gt;'))
   assert.ok(!mail.html.includes('order_<1>'))
+  // a no-reply address: the email mustn't ask for replies
+  assert.ok(!/reply to this email/i.test(mail.text + mail.html))
+})
+
+describe('sending through Resend', () => {
+  const message = { to: 'a@example.com', subject: 'Hi', text: 'Hello', html: '<p>Hello</p>' }
+  test('needs RESEND_API_KEY', () => {
+    assert.equal(resendMailer({}), null)
+  })
+  test('posts the email with the key, from the no-reply address', async () => {
+    const calls = []
+    const mailer = resendMailer({ RESEND_API_KEY: 're_test' }, async (url, init) => {
+      calls.push({ url, init })
+      return new Response(JSON.stringify({ id: 'email_1' }), { status: 200 })
+    })
+    assert.deepEqual(await mailer.send(message), { id: 'email_1' })
+    assert.equal(calls[0].url, 'https://api.resend.com/emails')
+    assert.equal(calls[0].init.headers.authorization, 'Bearer re_test')
+    assert.deepEqual(JSON.parse(calls[0].init.body), { from: 'mac3D Wallpaper <noreply@mac3dwallpaper.com>', ...message })
+  })
+  test('MAIL_FROM changes the sender', async () => {
+    let body
+    const mailer = resendMailer({ RESEND_API_KEY: 're_test', MAIL_FROM: 'Keys <keys@example.com>' }, async (_, init) => {
+      body = JSON.parse(init.body)
+      return new Response('{"id":"x"}')
+    })
+    await mailer.send(message)
+    assert.equal(body.from, 'Keys <keys@example.com>')
+  })
+  test('a refused email throws with Resend’s reason', async () => {
+    const mailer = resendMailer({ RESEND_API_KEY: 're_test' }, async () =>
+      new Response(JSON.stringify({ statusCode: 403, name: 'validation_error', message: 'The mac3dwallpaper.com domain is not verified.' }), { status: 403 }),
+    )
+    await assert.rejects(mailer.send(message), /Resend 403: The mac3dwallpaper.com domain is not verified/)
+  })
 })
 
 

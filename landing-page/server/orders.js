@@ -72,7 +72,7 @@ export async function fulfil(orderId, payment, deps) {
 }
 
 /** Emails the order's key to the buyer, once. Returns "sent", "failed",
-    "not_configured" (no SMTP settings) or "no_email". */
+    "not_configured" (no mail settings) or "no_email". */
 export async function emailKey(order, deps) {
   if (!order?.licenseKey || !order.email) return 'no_email'
   const now = deps.now()

@@ -1,29 +1,29 @@
-import nodemailer from 'nodemailer'
+/* The license key email, sent through Resend's API (resend.com) from
+   noreply@mac3dwallpaper.com, a no-reply address: nobody reads replies.
+     RESEND_API_KEY   Resend → API Keys → a key with "Sending access"
+     MAIL_FROM        optional, default "mac3D Wallpaper <noreply@mac3dwallpaper.com>"
+   The from address's domain must be verified in Resend (Domains → its DNS
+   records at Hostinger). Without RESEND_API_KEY no email is sent; the buyer
+   still sees the key after checkout, and the app restores it from their
+   Google account. */
 
-/* The license key email, sent from support@mac3dwallpaper.com through
-   Hostinger's SMTP server (the mailbox's own address and password):
-     SMTP_USER   support@mac3dwallpaper.com
-     SMTP_PASS   the mailbox password
-     SMTP_HOST   optional, default smtp.hostinger.com
-     SMTP_PORT   optional, default 465 (TLS)
-   Without SMTP_USER and SMTP_PASS no email is sent; the buyer still sees the
-   key after checkout, and the app restores it from their Google account. */
+const FROM = 'mac3D Wallpaper <noreply@mac3dwallpaper.com>'
 
-export function smtpMailer(env) {
-  if (!env.SMTP_USER || !env.SMTP_PASS) return null
-  const port = Number(env.SMTP_PORT || 465)
-  const transport = nodemailer.createTransport({
-    host: env.SMTP_HOST || 'smtp.hostinger.com',
-    port,
-    secure: port === 465,
-    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-    // a slow mail server mustn't hold the checkout page (or the webhook) for long
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
-  })
+export function resendMailer(env, fetchImpl = fetch) {
+  if (!env.RESEND_API_KEY) return null
   return {
-    send: (message) => transport.sendMail({ from: { name: 'mac3D Wallpaper', address: env.SMTP_USER }, ...message }),
+    async send(message) {
+      const res = await fetchImpl('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ from: env.MAIL_FROM || FROM, ...message }),
+        // a slow mail service mustn't hold the checkout page (or the webhook) for long
+        signal: AbortSignal.timeout(15_000),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(`Resend ${res.status}: ${body.message ?? body.name ?? res.statusText}`)
+      return body
+    },
   }
 }
 
@@ -52,7 +52,7 @@ One license works on up to ${macs} of your Macs. To move it to another Mac, clic
 Order ${order.orderId} · ${price} · paid with Razorpay
 Changed your mind? You can get a full refund within 14 days, no questions asked: ${SITE}/refunds
 
-Questions? Just reply to this email.
+This email was sent automatically; replies to it aren’t received.
 — mac3D Wallpaper
 `
   const html = `<!doctype html>
@@ -69,7 +69,8 @@ Questions? Just reply to this email.
 <p style="margin:0 0 24px"><a href="${escape(activate)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#1d1d1f;color:#fff;text-decoration:none">Activate on this Mac</a></p>
 <p style="margin:0 0 16px;color:#424245">One license works on up to ${macs} of your Macs. To move it to another Mac, click <b>Deactivate on this Mac</b> on the old one first.</p>
 <p style="margin:0;font-size:13px;color:#6e6e73">Order ${escape(order.orderId)} · ${escape(price)} · paid with Razorpay<br>
-Changed your mind? <a href="${SITE}/refunds">Full refund within 14 days</a>, no questions asked. Questions? Just reply to this email.</p>
+Changed your mind? <a href="${SITE}/refunds">Full refund within 14 days</a>, no questions asked.<br>
+This email was sent automatically; replies to it aren’t received.</p>
 </div></body></html>`
   return { to: order.email, subject: 'Your mac3D Wallpaper Pro license key', text, html }
 }
