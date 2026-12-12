@@ -47,11 +47,10 @@ const svg = (file, isNew = false) => ({
 })
 
 // GPU worlds, in page order. The newest carry a "New" badge.
-const NEW_GL = new Set([
-  'valleyofflowers', 'summit', 'turquoisebay', 'citylights', 'fjord', 'autumnlake', 'volcano', 'icefalls', 'sahara', 'stormlight', 'windowseat',
-])
+const NEW_GL = new Set(['balloons', 'bluetide', 'backwaters', 'wintercabin', 'pangong', 'terraces'])
 const REAL = [
-  'valleyofflowers', 'flowervalley', 'summit', 'turquoisebay', 'citylights', 'aquarium', 'fjord', 'autumnlake', 'volcano',
+  'valleyofflowers', 'balloons', 'bluetide', 'backwaters', 'wintercabin', 'pangong', 'terraces',
+  'flowervalley', 'summit', 'turquoisebay', 'citylights', 'aquarium', 'fjord', 'autumnlake', 'volcano',
   'ocean', 'icefalls', 'sahara', 'stormlight', 'windowseat', 'planet',
 ].map((f) => gl(f, NEW_GL.has(f)))
 // The first six were rebuilt from the original classic worlds; the newest six

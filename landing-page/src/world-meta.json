@@ -711,6 +711,108 @@
         }
       ]
     },
+    "backwaters": {
+      "id": "backwaters",
+      "name": "Kerala Backwaters",
+      "tag": "Golden hour, India",
+      "accent": "#e8922c",
+      "accent2": "#3e8a5c",
+      "ink": "#7a3a0a",
+      "glow": "#ffdca0",
+      "light": true,
+      "clockColor": "#2a1608",
+      "sky": "linear-gradient(180deg,#8f7d98 0%,#b2888c 20%,#cc9384 32%,#e0a37c 42%,#f2c27e 48%,#9a6a42 52%,#d6935a 56%,#c98a66 64%,#a8746c 76%,#8a6366 88%,#5e4a55 100%)",
+      "clockAfter": 2,
+      "layers": [
+        {
+          "name": "Golden sky",
+          "depth": 0
+        },
+        {
+          "name": "Far bank and Chinese nets",
+          "depth": 0.12
+        },
+        {
+          "name": "Evening haze",
+          "depth": 0.2
+        },
+        {
+          "name": "Backwater",
+          "depth": 0.3
+        },
+        {
+          "name": "Kettuvallam",
+          "depth": 0.43
+        },
+        {
+          "name": "Hyacinth and egrets",
+          "depth": 0.62
+        },
+        {
+          "name": "Vallam and boatman",
+          "depth": 0.78
+        },
+        {
+          "name": "Leaning palms",
+          "depth": 1.1
+        },
+        {
+          "name": "Motes and sun flare",
+          "depth": 1.3
+        }
+      ]
+    },
+    "balloons": {
+      "id": "balloons",
+      "name": "Balloon Dawn",
+      "tag": "Cappadocia sunrise",
+      "accent": "#ff8a4c",
+      "accent2": "#7a6fd8",
+      "ink": "#8f3b1a",
+      "glow": "#ffd4a8",
+      "light": true,
+      "clockColor": "#241c3c",
+      "sky": "linear-gradient(180deg,#525d99 0%,#7e7ba8 10%,#a68fa7 20%,#b4a3ae 30%,#c4a9ad 40%,#d5beb3 50%,#d8c2b4 54%,#c1a799 60%,#a37d70 70%,#75614c 86%,#ac8e75 100%)",
+      "clockAfter": 4,
+      "layers": [
+        {
+          "name": "Dawn sky & sun",
+          "depth": 0
+        },
+        {
+          "name": "Mesa & volcano",
+          "depth": 0.08
+        },
+        {
+          "name": "Far balloons",
+          "depth": 0.14
+        },
+        {
+          "name": "Valley haze",
+          "depth": 0.22
+        },
+        {
+          "name": "Fairy chimneys",
+          "depth": 0.4
+        },
+        {
+          "name": "Mid balloons",
+          "depth": 0.58
+        },
+        {
+          "name": "Near tuff rocks",
+          "depth": 0.82
+        },
+        {
+          "name": "Near balloons",
+          "depth": 1.05
+        },
+        {
+          "name": "Sun glare",
+          "depth": 1.3
+        }
+      ]
+    },
     "bamboo": {
       "id": "bamboo",
       "name": "Bamboo Grove",
@@ -802,6 +904,53 @@
         {
           "name": "Drifting dust",
           "depth": 1.2
+        }
+      ]
+    },
+    "bluetide": {
+      "id": "bluetide",
+      "name": "Blue Tide",
+      "tag": "Bioluminescent shore",
+      "accent": "#2fd2ff",
+      "accent2": "#7d6bff",
+      "ink": "#0b6f9e",
+      "glow": "#9fe9ff",
+      "light": false,
+      "clockColor": "#eaf8ff",
+      "sky": "linear-gradient(180deg,#0f121e 0%,#151928 15%,#1a2033 32%,#232c3d 42%,#293441 50%,#1f2a38 58%,#234259 66%,#1a3b60 76%,#2a5880 83%,#212a37 92%,#1c202b 100%)",
+      "clockAfter": 3,
+      "layers": [
+        {
+          "name": "Milky Way",
+          "depth": 0
+        },
+        {
+          "name": "Distant island",
+          "depth": 0.08
+        },
+        {
+          "name": "Headland & sea stacks",
+          "depth": 0.2
+        },
+        {
+          "name": "Open sea & mist",
+          "depth": 0.35
+        },
+        {
+          "name": "Glowing breakers",
+          "depth": 0.55
+        },
+        {
+          "name": "Wash & wet sand",
+          "depth": 0.8
+        },
+        {
+          "name": "Beach & driftwood",
+          "depth": 1
+        },
+        {
+          "name": "Sparkles",
+          "depth": 1.15
         }
       ]
     },
@@ -1091,6 +1240,57 @@
         }
       ]
     },
+    "pangong": {
+      "id": "pangong",
+      "name": "Pangong Lake",
+      "tag": "Ladakh, India",
+      "accent": "#1c8fd8",
+      "accent2": "#e2a23a",
+      "ink": "#0c3c70",
+      "glow": "#b3ecf5",
+      "light": true,
+      "clockColor": "#0e2140",
+      "sky": "linear-gradient(180deg,#3567bd 0%,#4a82c0 8%,#5899d2 20%,#77a5ca 28%,#8f97a6 38%,#9a938f 48%,#5a7cbe 52%,#5189ca 58%,#4f9ac9 62%,#7fcad3 66%,#93bcc7 70%,#8c9fb0 74%,#939499 78%,#9b9690 88%,#646160 100%)",
+      "clockAfter": 3,
+      "layers": [
+        {
+          "name": "High-altitude sky",
+          "depth": 0
+        },
+        {
+          "name": "Cumulus",
+          "depth": 0.05
+        },
+        {
+          "name": "Snow ridges",
+          "depth": 0.12
+        },
+        {
+          "name": "Barren mountains",
+          "depth": 0.25
+        },
+        {
+          "name": "Pangong Tso",
+          "depth": 0.45
+        },
+        {
+          "name": "Gulls and geese",
+          "depth": 0.6
+        },
+        {
+          "name": "Pebble shore",
+          "depth": 0.85
+        },
+        {
+          "name": "Prayer flags",
+          "depth": 1.1
+        },
+        {
+          "name": "Boulders and grass",
+          "depth": 1.3
+        }
+      ]
+    },
     "planet": {
       "id": "planet",
       "name": "Blue Planet",
@@ -1283,6 +1483,57 @@
         }
       ]
     },
+    "terraces": {
+      "id": "terraces",
+      "name": "Misty Terraces",
+      "tag": "Rice terraces at sunrise",
+      "accent": "#e8866a",
+      "accent2": "#8fb0dc",
+      "ink": "#8c3b2a",
+      "glow": "#ffdcc4",
+      "light": true,
+      "clockColor": "#2b2442",
+      "sky": "linear-gradient(180deg,#c6b4d8 0%,#d2bbd7 11%,#e7c4cd 21%,#f2cfbc 32%,#ebcfbe 37%,#d6bdbd 42%,#cbafae 47%,#8d7370 53%,#866d6b 63%,#786567 68%,#89797e 74%,#645b5d 79%,#4c4745 84%,#5a555f 95%,#4f4d60 100%)",
+      "clockAfter": 2,
+      "layers": [
+        {
+          "name": "Sunrise sky",
+          "depth": 0
+        },
+        {
+          "name": "Far ridges",
+          "depth": 0.08
+        },
+        {
+          "name": "Valley mist",
+          "depth": 0.16
+        },
+        {
+          "name": "Terraced ridges",
+          "depth": 0.3
+        },
+        {
+          "name": "Terraced mountain",
+          "depth": 0.48
+        },
+        {
+          "name": "Drifting mist",
+          "depth": 0.6
+        },
+        {
+          "name": "Farmhouse knoll",
+          "depth": 0.75
+        },
+        {
+          "name": "Near terraces",
+          "depth": 0.95
+        },
+        {
+          "name": "Egrets and rice",
+          "depth": 1.2
+        }
+      ]
+    },
     "turquoisebay": {
       "id": "turquoisebay",
       "name": "Turquoise Bay",
@@ -1464,6 +1715,57 @@
         {
           "name": "Sun glare",
           "depth": 1.3
+        }
+      ]
+    },
+    "wintercabin": {
+      "id": "wintercabin",
+      "name": "Winter Cabin",
+      "tag": "Snowfall at night",
+      "accent": "#ffb057",
+      "accent2": "#6f9cff",
+      "ink": "#9a5512",
+      "glow": "#ffd9a6",
+      "light": false,
+      "clockColor": "#f2f6ff",
+      "sky": "linear-gradient(180deg,#1a2136 0%,#212a43 9%,#3b4661 18%,#34415d 27%,#344260 36%,#3b4664 45%,#504d5a 54%,#616071 63%,#6c7b9f 72%,#798dac 81%,#8fa1bc 90%,#54678e 100%)",
+      "clockAfter": 2,
+      "layers": [
+        {
+          "name": "Moonlit sky",
+          "depth": 0
+        },
+        {
+          "name": "Far ridges",
+          "depth": 0.1
+        },
+        {
+          "name": "Mist & far snow",
+          "depth": 0.2
+        },
+        {
+          "name": "Cabin & clearing",
+          "depth": 0.45
+        },
+        {
+          "name": "Frozen pond",
+          "depth": 0.6
+        },
+        {
+          "name": "Snowy spruces",
+          "depth": 0.85
+        },
+        {
+          "name": "Falling snow",
+          "depth": 1
+        },
+        {
+          "name": "Snowdrift",
+          "depth": 1.2
+        },
+        {
+          "name": "Lens snow",
+          "depth": 1.35
         }
       ]
     }

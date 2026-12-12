@@ -69,7 +69,7 @@ const chrome = spawn(
 const quit = async (code) => {
   try { chrome.kill('SIGKILL') } catch { /* gone */ }
   await server?.close().catch(() => {})
-  rmSync(profile, { recursive: true, force: true })
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) // Chrome may still be writing as it dies
   process.exit(code)
 }
 process.on('SIGINT', () => quit(130))
