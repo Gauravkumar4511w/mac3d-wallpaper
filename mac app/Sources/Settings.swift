@@ -174,13 +174,13 @@ enum TimeOfDay {
     // Each slot lists GPU worlds first and at least one light SVG world, so a
     // Mac with a slow GPU (which skips GPU worlds) always has a match.
     private static let schedule: [(from: Int, ids: [String])] = [
-        (0, ["fjord", "wintercabin", "blackhole", "planet", "aurora", "nebula", "train"]),
-        (5, ["summit", "windowseat", "autumnlake", "bamboo", "morning", "blossom"]),
-        (9, ["valleyofflowers", "flowervalley", "icefalls", "turquoisebay", "bamboo", "islands", "morning"]),
-        (12, ["turquoisebay", "valleyofflowers", "aquarium", "canyon", "icefalls", "rainforest", "caravan"]),
-        (16, ["sahara", "ocean", "canyon", "ember", "caravan"]),
+        (0, ["fjord", "wintercabin", "bluetide", "blackhole", "planet", "aurora", "nebula", "train"]),
+        (5, ["summit", "balloons", "windowseat", "terraces", "autumnlake", "bamboo", "morning", "blossom"]),
+        (9, ["valleyofflowers", "terraces", "flowervalley", "icefalls", "turquoisebay", "bamboo", "islands", "morning"]),
+        (12, ["turquoisebay", "pangong", "valleyofflowers", "aquarium", "canyon", "icefalls", "rainforest", "caravan"]),
+        (16, ["sahara", "backwaters", "ocean", "canyon", "ember", "caravan"]),
         (19, ["volcano", "stormlight", "wintercabin", "lagoon", "abyss"]),
-        (21, ["citylights", "fjord", "blackhole", "neon", "train", "aurora"]),
+        (21, ["citylights", "bluetide", "fjord", "blackhole", "neon", "train", "aurora"]),
     ]
 
     static func world(at date: Date = Date(), among available: Set<String>) -> String? {

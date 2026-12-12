@@ -58,7 +58,7 @@ const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chro
 const quit = async (code) => {
   try { chrome.kill() } catch {}
   await server.close().catch(() => {})
-  rmSync(profile, { recursive: true, force: true })
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) // Chrome may still be writing as it dies
   rmSync(site, { recursive: true, force: true })
   process.exit(code)
 }
