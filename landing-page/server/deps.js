@@ -1,6 +1,6 @@
 import pro from '../src/pro.json' with { type: 'json' }
 import { firestoreStore, verifyFirebaseToken } from './firebase.js'
-import { smtpMailer } from './mail.js'
+import { resendMailer } from './mail.js'
 import { razorpayClient } from './razorpay.js'
 
 /* What the API routes run with in production. The handlers take these as an
@@ -14,7 +14,7 @@ import { razorpayClient } from './razorpay.js'
      RAZORPAY_WEBHOOK_SECRET   Razorpay dashboard → Account & Settings → Webhooks →
                                https://mac3dwallpaper.com/api/webhooks/razorpay → the secret you set
      FIREBASE_SERVICE_ACCOUNT  Firebase service account key (JSON), see firebase.js
-     SMTP_USER, SMTP_PASS      the support@ mailbox that emails license keys, see mail.js */
+     RESEND_API_KEY            Resend API key that emails license keys, see mail.js */
 
 // A static import, so Vercel's file tracing bundles pro.json with each function
 // (a createRequire() call isn't followed, and the routes crashed without it).
@@ -40,7 +40,7 @@ export function productionDeps() {
       return (razorpay ??= razorpayClient({ keyId: pro.keyId, keySecret: process.env.RAZORPAY_KEY_SECRET }))
     },
     get mailer() {
-      return (mailer ??= smtpMailer(process.env))
+      return (mailer ??= resendMailer(process.env))
     },
   }
   return deps
