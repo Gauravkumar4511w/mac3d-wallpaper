@@ -177,24 +177,72 @@ const CtaButtons = ({ center = false }) => (
   </div>
 )
 
-// The app isn't notarized yet, so macOS blocks the first launch until the
-// person clicks Open Anyway. These point people at the FAQ entry that says how.
+// The app isn't notarized yet, so macOS blocks the first launch of a browser
+// download until the person clicks Open Anyway. These point people at the FAQ
+// entry that says how, and offer the Terminal install (public/install.sh),
+// which macOS doesn't ask about: curl doesn't mark what it downloads.
 const OPEN_ANYWAY_ID = 'open-anyway'
+const TERMINAL_ID = 'install-terminal'
 const PRIVACY_ID = 'privacy'
+const INSTALL_CMD = `curl -fsSL ${SITE_URL}/install.sh | bash`
 const openFaq = (id) => {
   const d = document.getElementById(id)
   if (d) d.open = true
 }
-const InstallNote = () =>
+const FaqLink = ({ id, children }) => (
+  <a href={`#${id}`} onClick={() => openFaq(id)}>
+    {children}
+  </a>
+)
+
+function TerminalCommand() {
+  const [label, setLabel] = useState('Copy')
+  const cmd = useRef(null)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(INSTALL_CMD)
+      setLabel('Copied ✓')
+    } catch {
+      // no clipboard access (some embedded browsers): select it for ⌘C
+      const range = document.createRange()
+      range.selectNodeContents(cmd.current)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      setLabel('Press ⌘C')
+    }
+    setTimeout(() => setLabel('Copy'), 2500)
+  }
+  return (
+    // a span, so it can sit inside the FAQ's paragraphs
+    <span className="term-cmd">
+      <code>
+        <span className="term-prompt" aria-hidden="true">$ </span>
+        <span ref={cmd}>{INSTALL_CMD}</span>
+      </code>
+      <button type="button" onClick={copy} aria-label="Copy the install command">
+        {label}
+      </button>
+    </span>
+  )
+}
+
+// compact (narrow cards): links to the FAQ instead of showing the command
+const InstallNote = ({ compact = false }) =>
   ON_PHONE ? (
     <p className="req install-note">mac3D Wallpaper is a Mac app — send yourself the link and download it on your Mac.</p>
-  ) : (
+  ) : compact ? (
     <p className="req install-note">
-      First launch: macOS asks you to approve the app once —{' '}
-      <a href={`#${OPEN_ANYWAY_ID}`} onClick={() => openFaq(OPEN_ANYWAY_ID)}>
-        here’s how
-      </a>
+      macOS asks you to approve a download once — <FaqLink id={OPEN_ANYWAY_ID}>here’s how</FaqLink>, or{' '}
+      <FaqLink id={TERMINAL_ID}>install from Terminal</FaqLink>
     </p>
+  ) : (
+    <div className="install-alt">
+      <p className="req install-note">Or paste this into Terminal — it installs and opens the app, no approval step:</p>
+      <TerminalCommand />
+      <p className="req install-note">
+        Downloaded it instead? macOS asks you to approve it once — <FaqLink id={OPEN_ANYWAY_ID}>here’s how</FaqLink>
+      </p>
+    </div>
   )
 
 function MacBook({ scene }) {
@@ -801,7 +849,7 @@ function Pricing() {
             <li>Every display &amp; Space</li>
           </ul>
           <DownloadButton className="btn primary wide" label="Download free" />
-          <InstallNote />
+          <InstallNote compact />
         </article>
         <article className="plan pro soon">
           <span className="ribbon">{selling ? 'Early access' : 'Coming soon'}</span>
@@ -900,9 +948,26 @@ function Faq() {
         Applications and open it; when the warning appears, click <b>Done</b>. Then open{' '}
         <b>System Settings → Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b> next to mac3D Wallpaper
         and confirm with your password or Touch ID. You only do this once — after that it opens normally. (On macOS 12
-        to 14 you can also Control-click the app and choose <b>Open</b>.)
+        to 14 you can also Control-click the app and choose <b>Open</b>.) To skip this step,{' '}
+        <FaqLink id={TERMINAL_ID}>install it from Terminal</FaqLink> instead.
       </>,
       OPEN_ANYWAY_ID,
+    ],
+    [
+      'Can I install it without the approval step?',
+      <>
+        Yes: install it from Terminal. Open <b>Terminal</b> (in Applications → Utilities, or search for it with
+        Spotlight), paste this and press Return:
+        <TerminalCommand />
+        It downloads the same app as the Download button, checks it isn’t damaged, puts it in Applications (replacing
+        an older copy) and opens it. It needs no password and changes no settings: macOS only asks you to approve apps
+        that a web browser downloaded. Run it again any time to update. You can{' '}
+        <a href="/install.sh" target="_blank" rel="noreferrer">
+          read the script
+        </a>{' '}
+        before you run it.
+      </>,
+      TERMINAL_ID,
     ],
   ]
   useEffect(() => {
