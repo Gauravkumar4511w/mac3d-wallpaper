@@ -7,6 +7,8 @@ import { renderStillBlob } from './gl/runtime.js'
 import { PRO, PRO_ON_SALE, priceLabel, sellsIn } from './pro.js'
 import { BuyProButton, CurrencySwitch, ProThanks, useCurrency } from './Pro.jsx'
 import { LockScreen } from './LockScreen.jsx'
+import { OpenGuide } from './OpenGuide.jsx'
+import { openGuide } from './open-guide.js'
 import './App.css'
 
 const GPU_COUNT = SCENES.filter((s) => s.shader).length
@@ -136,7 +138,8 @@ function DownloadButton({ className, label }) {
   const [copied, setCopied] = useState(false)
   if (!ON_PHONE) {
     return (
-      <a className={className} href="downloads/mac3D-Wallpaper.dmg" download>
+      // the download starts as usual; the guide says how to open it the first time
+      <a className={className} href="downloads/mac3D-Wallpaper.dmg" download onClick={() => openGuide(true)}>
         <DownloadIcon />
         {label}
       </a>
@@ -178,8 +181,8 @@ const CtaButtons = ({ center = false }) => (
 )
 
 // The app isn't notarized yet, so macOS blocks the first launch of a browser
-// download until the person clicks Open Anyway. These point people at the FAQ
-// entry that says how, and offer the Terminal install (public/install.sh),
+// download until the person clicks Open Anyway. These open the step-by-step
+// guide (OpenGuide.jsx) or the FAQ entry, and offer the Terminal install (public/install.sh),
 // which macOS doesn't ask about: curl doesn't mark what it downloads.
 const OPEN_ANYWAY_ID = 'open-anyway'
 const TERMINAL_ID = 'install-terminal'
@@ -226,13 +229,19 @@ function TerminalCommand() {
   )
 }
 
+const GuideLink = ({ children }) => (
+  <button type="button" className="text-link" onClick={() => openGuide()}>
+    {children}
+  </button>
+)
+
 // compact (narrow cards): links to the FAQ instead of showing the command
 const InstallNote = ({ compact = false }) =>
   ON_PHONE ? (
     <p className="req install-note">mac3D Wallpaper is a Mac app — send yourself the link and download it on your Mac.</p>
   ) : compact ? (
     <p className="req install-note">
-      macOS asks you to approve a download once — <FaqLink id={OPEN_ANYWAY_ID}>here’s how</FaqLink>, or{' '}
+      macOS asks you to approve a download once — <GuideLink>here’s how</GuideLink>, or{' '}
       <FaqLink id={TERMINAL_ID}>install from Terminal</FaqLink>
     </p>
   ) : (
@@ -240,7 +249,7 @@ const InstallNote = ({ compact = false }) =>
       <p className="req install-note">Or paste this into Terminal — it installs and opens the app, no approval step:</p>
       <TerminalCommand />
       <p className="req install-note">
-        Downloaded it instead? macOS asks you to approve it once — <FaqLink id={OPEN_ANYWAY_ID}>here’s how</FaqLink>
+        Downloaded it instead? macOS asks you to approve it once — <GuideLink>here’s how</GuideLink>
       </p>
     </div>
   )
@@ -948,7 +957,8 @@ function Faq() {
         Applications and open it; when the warning appears, click <b>Done</b>. Then open{' '}
         <b>System Settings → Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b> next to mac3D Wallpaper
         and confirm with your password or Touch ID. You only do this once — after that it opens normally. (On macOS 12
-        to 14 you can also Control-click the app and choose <b>Open</b>.) To skip this step,{' '}
+        to 14 you can also Control-click the app and choose <b>Open</b>.){' '}
+        <GuideLink>See it step by step</GuideLink>. To skip this step,{' '}
         <FaqLink id={TERMINAL_ID}>install it from Terminal</FaqLink> instead.
       </>,
       OPEN_ANYWAY_ID,
@@ -1082,6 +1092,7 @@ export default function App() {
       </main>
       <Footer />
       <ProThanks onPhone={ON_PHONE} download={<DownloadButton className="btn ghost" label="Download the app" />} />
+      {!ON_PHONE && <OpenGuide terminal={<TerminalCommand />} />}
     </div>
   )
 }
